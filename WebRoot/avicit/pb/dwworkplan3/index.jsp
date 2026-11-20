@@ -11,7 +11,7 @@ String importlibs = "common,form,fileupload";
   <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-css.jsp">
     <jsp:param value="<%=importlibs%>" name="importlibs"/>
   </jsp:include>
-  <link rel="stylesheet" href="static/pb-modern/dwworkplan3/dwworkplan3.css?v=20260902_feedback_reviewer_61">
+  <link rel="stylesheet" href="static/pb-modern/dwworkplan3/dwworkplan3.css?v=20261117_quality_review_63">
 </head>
 <body>
 <div class="pb-modern-page pb-dwworkplan3-page" id="dwWorkPlan3Root">
@@ -222,7 +222,7 @@ String importlibs = "common,form,fileupload";
         <label>截止时间
           <input id="dwTaskDeadline" class="dw-input" type="date">
         </label>
-        <label id="dwTaskReceiverWrap">接收科员
+        <label id="dwTaskReceiverWrap"><span id="dwTaskReceiverLabel">接收科员</span>
           <select id="dwTaskReceiver" class="dw-input"></select>
         </label>
         <label class="dw-span-2">工作目标
@@ -456,6 +456,6 @@ String importlibs = "common,form,fileupload";
   <jsp:param value="<%=importlibs%>" name="importlibs"/>
 </jsp:include>
 <script src="static/h5/echarts5.3.1/dist/echarts.min.js"></script>
-<script src="static/pb-modern/dwworkplan3/dwworkplan3.js?v=20260902_feedback_reviewer_61"></script>
+<script src="static/pb-modern/dwworkplan3/dwworkplan3.js?v=20261117_quality_review_63"></script>
 </body>
 </html>

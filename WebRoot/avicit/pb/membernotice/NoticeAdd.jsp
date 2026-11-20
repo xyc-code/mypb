@@ -23,5 +23,5 @@
 </table></form>
 </main>
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-js.jsp"><jsp:param name="importlibs" value="common,form"/></jsp:include>
-<script src="avicit/pb/membernotice/notice-add.js?v=20261111-5"></script>
+<script src="avicit/pb/membernotice/notice-add.js?v=20261120-1"></script>
 </body></html>

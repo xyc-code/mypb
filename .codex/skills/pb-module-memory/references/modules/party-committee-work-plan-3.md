@@ -125,13 +125,13 @@
 
 ## Intranet Handoff
 
-- Package path: `D:\pb-release\内网部署-举手报告统计-党委计划3.0-20260902-134653` 及同名 ZIP。
-- Files to copy: 3.0 的 JSP/JS/CSS、Controller、Service、PortalTodoService、Constants；门户待办的 PortalBusinessTodoService、PortalTaskService、PortalTaskDao、PortalTaskMapper 源码/运行时 XML、PortalUnionTaskController；SQL 包含当前基础建表脚本、门户待办表和既有环境升级补丁。全部保留项目相对路径，不打包 `.class`。
-- SQL/platform config to migrate: 新装环境执行 `db/dw_work_plan_3.sql` 与 `db/portal_business_todo.sql`；既有 3.0 环境由 DBA 按实际列/表选择日期补丁，不得重复执行非幂等 `ADD/CREATE TABLE` 脚本。菜单 URL 配置为 `platform/avicit/pb/dwworkplan3/dwWorkPlan3Controller/toIndex`，并授予普通业务用户资源权限；门户继续使用 `/ims/oa/todo/uniontask/pendingWork`。
+- Package path: `D:\pb-release\内网补丁-党委计划3.0-举手报告统计-20260902-140543` 及同名 ZIP；此前 `内网部署-举手报告统计-党委计划3.0-20260902-134653` 完整包已被补丁包取代，不用于本次部署。
+- Files to copy: `index.jsp`、`dwworkplan3.css`、`dwworkplan3.js`、`DwWorkPlan3Service.java`，均保留项目相对路径；不打包 `.class`。
+- SQL/platform config to migrate: 本次补丁无 SQL、表结构、Mapper 或平台配置变更；沿用现有菜单 URL `platform/avicit/pb/dwworkplan3/dwWorkPlan3Controller/toIndex`。
 - Files/config not to copy: 模块记忆、本地测试/造数脚本、`db/dw_work_plan_3_full_rebuild.sql`、`db/dw_work_plan_3_import_person_tree.sql`、`.class`、环境配置、截图和测试缓存。完整重建脚本会删除现有 3.0 与门户待办数据，因此本次部署明确排除。
-- Intranet sync date:
-- Baseline update status:
-- Packaging verification (2026-09-02): 两模块联合目录包和 ZIP 均通过 26/26 候选覆盖检查、0 缺失，3.0 模块目录包含 21 个运行/SQL文件，ZIP SHA256 为 `45D3E0C7931A97437CBC68C89C10D2DC06A34E280445253B020FB3FB7270E1B2`。JDK 8 完整闭包编译、`verify-dwworkplan3.ps1`、SQL 审计、`DWWORKPLAN3_BUSINESS_OK`（含 cleanup）、Tomcat/Redis 重启、PB 健康检查、Spring POST 路由映射和静态资源 200 通过；前端扫描唯一 INFO 为复用 PB 自带 `.layui-layer`，无新增框架/CDN/npm。重启后浏览器会话失效，登录态 JSON 冒烟检查必须由有账号人员在内网部署前后完成。
+- Intranet sync date: pending。
+- Baseline update status: pending；本次补丁差异范围为 `a34348e..5d744fb`，部署完成后等待用户确认再更新内网基线。
+- Packaging verification (2026-09-02): 两模块联合补丁目录和 ZIP 均通过 8/8 候选覆盖检查、0 缺失，源文件与包内文件哈希一致；党委计划3.0目录仅含 4 个运行文件。JDK 8 编译、`verify-dwworkplan3.ps1`、JS 语法、退役路由扫描通过；本地入口返回登录拦截 302、静态脚本返回 200。ZIP SHA256 为 `49C3A1156BC95B71A882C43526C836648D258B7D7A8CAF7B8B356ED7DFFD30AD`。
 
 ## Next Time
 
@@ -781,3 +781,31 @@
 ## 2026-09-02 Pending Reviewer Display
 
 - 反馈链待确认卡片显示待审核人：优先使用反馈目标人员，历史数据缺少目标时回退任务下发人；后端 listFeedback 补充 TASK_SENDER_NAME。前端资源版本 20260902_feedback_reviewer_61。审核人对应的待确认任务操作列只显示“审核反馈”。
+
+## 2026-11-17 Pending Feedback Take-Back
+
+- 用户规则：下级提交给上级的反馈尚未审核时，可以拿回编辑并重新反馈。待审核任务的当前接收人、当前人员树身份显示“拿回反馈”；原有下发任务的“拿回”保持原行为。
+- 新接口 `POST api/feedback/takeBack` 接收 `taskId` 和当前角色上下文 `currentNodeId`。只处理 `PENDING_CONFIRM` 任务的 `PENDING` 反馈；反馈转为 `DRAFT`、任务恢复 `DOING`，保留原反馈正文、附件及业务 ID。已确认、已退回、重复拿回及其他身份操作均拒绝，不改动下级已完成任务。
+- 重新提交复用现有反馈草稿，即使任务已有退回历史也不另建反馈 ID，以保留平台附件绑定和审核历史。拿回关闭审核待办并恢复处理待办，重新提交恢复审核待办。
+- 拿回、确认、退回和确认后上报使用 JDBC 事务管理器 `transactionManagerMybatis`，读取反馈时加行锁，协调审核与拿回的同时操作。
+- 运行文件：`DwWorkPlan3Service.java`、`DwWorkPlan3Controller.java`、`dwworkplan3.js`、`index.jsp`；无 SQL、表结构或平台配置变更。缓存版本 `20261117_feedback_takeback_62`。
+- 验证：扩展 `scripts/seed-verify-dwworkplan3.ps1`，DM 业务回归通过并返回 `DWWORKPLAN3_BUSINESS_OK`、`testDataCleanup=OK`，覆盖科员/室主任拿回重提、退回历史、已审核拒绝、正文附件保留、待办关闭/恢复、已完成下级不重开。JS 动作渲染检查返回 `DWWORKPLAN3_FEEDBACK_TAKEBACK_UI_OK`，语法与模块静态检查通过；后端已编译到 `WebRoot/WEB-INF/classes`，Tomcat/Redis 已重启且登录页返回 200。
+
+## 2026-11-17 Overall Quality Regression
+
+- 用户要求整体测试 3.0，并已授权本地修复和测试，不再重复询问。只修改 3.0 模块，保留旧党委计划及无关工作区变更。
+- 实际复现并修复：并发重复下发/提交反馈、未接收即反馈、反馈绕过必做基层事项、当天截止误报逾期、Excel 公式日期序列号、非法日期宽松转换、党委接收标签错误、全局查看批量发送按钮切换异常、草稿更新零行却返回成功、导入异常无法追踪。
+- 下发与提交反馈使用 `transactionManagerMybatis` 和任务行锁；上报复用原有基层必做完成条件，与页面状态/当前人员树身份一致。日期按天比较，格式器不再共享，文本与公式原生日期严格归一。
+- Spring 真实代理下，组合审核在同步门户待办后再次锁父任务发生等待；原因涉及平台 Hibernate 待办事务与 JDBC 事务资源交互。`DwWorkPlan3PortalTodoService` 在业务提交后同步，使用 JDBC `NOT_SUPPORTED` 挂起原事务资源，同一事务同一任务去重；回滚不执行同步。不得恢复为业务事务中途调用通用待办创建的实现。
+- Controller 导入异常附带 errorId，并记录同编号、模块、文件名和完整堆栈；预览后入库操作日志以操作名标识来源，不记录业务整行。
+- 新增 `scripts/test-dwworkplan3-review.py`、`scripts/DwWorkPlan3ReviewRuntime.jsp.template`：localhost+随机令牌的临时入口转发真实 Controller/服务代理；专用 D3QA 数据结束清理，临时 JSP 自动删除。Edge 页面操作覆盖接收、反馈、拿回、正文恢复、编辑重提、室主任审核上报、部长确认；并发 8 请求及 3 轮审核/拿回竞争、组合审核失败回滚、待办保留、一次通知、损坏 XLSX 诊断均有检查。
+- 最终新增检查 44/44 通过（含 2 项现有 UX 问题观察），原有业务回归 `DWWORKPLAN3_BUSINESS_OK`、`testDataCleanup=OK`；Java 编译、JS 语法、模块检查通过，Tomcat/Redis 已重启。运行文件增加 `DwWorkPlan3PortalTodoService.java`，缓存版本 `20261117_quality_review_63`；无 SQL/配置变更。
+- 报告：`docs/reports/party-committee-work-plan-3-quality-review-20261117.md`。保留待改善项：列表/看板统计分母不同、待处理非本人待办、关键词不影响 KPI、关闭丢未保存内容、负责人标签含义不一致、移动端首屏拥挤。物理删除与基层派发/实际任务/平台附件的留存处理需明确业务规则；未擅自级联删除关联业务。
+- 验证边界：本地功能与事务回归，不等于生产验收；未做大规模压力、全部基层表单组合、真实文件存储全链路故障与外部通知故障恢复测试。
+
+
+## 2026-11-20 四模块内网交付
+
+- 用户要求只打包对应聊天改动：Controller、Service、PortalTodoService、index.jsp、模块JS共5文件，含待审核反馈拿回重提及整体质量修复；无SQL/平台迁移，不带未变化依赖。
+- 交付目标：D:/pb-release/待更新四个模块（公开）.zip，按四个中文模块目录保留相对路径，书记胜任力及其他模块排除。18个业务Java独立JDK8编译生成63类，与本地已验收运行类逐字节一致；6个JS语法及HTTP200内容一致；本轮123项党费规则及35项阅知规则回归通过。现有185项考核、44项党委计划及86项阅知联调证据复核，路由/HTTP方法核对记录随包；内网仍须编译、同步Mapper并重启Tomcat。
+- 本次为交付，未确认内网同步完成，不更新部署基线。发送微信结果见本次交付记录。

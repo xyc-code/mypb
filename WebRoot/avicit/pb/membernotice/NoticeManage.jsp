@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="avicit/pb/membernotice/notice.css?v=20261111-5">
 </head><body class="notice-page">
 <form id="notice-search" class="notice-filters">
-<label for="notice-keyword">关键词</label><input class="form-control input-sm" id="notice-keyword" placeholder="工号 / 姓名 / 接收党组织 / 标题">
+<label for="notice-keyword">关键词</label><input class="form-control input-sm" id="notice-keyword" placeholder="工号 / 姓名 / 接收党组织 / 标题 / 党委会届次或会议名称" title="支持搜索工号、姓名、接收党组织、标题、党委会届次／会议名称">
 <label for="notice-type">党员类别</label><select class="form-control input-sm" id="notice-type"><option value="">全部</option><option>预备党员</option><option>正式党员</option></select>
 <label for="notice-state">流程状态</label><select class="form-control input-sm" id="notice-state"><option value="">全部</option><option value="start">拟稿中</option><option value="active">流转中</option><option value="ended">已完成</option><option value="suspended">挂起</option><option value="terminated">已终止</option></select>
 <button class="btn btn-primary form-tool-btn btn-sm" type="submit"><i class="fa fa-search"></i> 查询</button>
@@ -28,5 +28,5 @@
 <input id="notice-file" type="file" accept=".xlsx,.xls" style="display:none" aria-label="选择导入文件">
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-js.jsp"><jsp:param name="importlibs" value="common,table,form"/></jsp:include>
 <script src="avicit/platform6/bpmreform/bpmcommon/flowUtils.js"></script>
-<script src="avicit/pb/membernotice/notice-manage.js?v=20261111-7"></script>
+<script src="avicit/pb/membernotice/notice-manage.js?v=20261113-1"></script>
 </body></html>

@@ -714,6 +714,13 @@
       });
     } else if (action === "complete") {
       openCompleteTask(id);
+    } else if (action === "takeBackFeedback") {
+      confirmBox("确定拿回该反馈进行编辑吗？", function () {
+        api("api/feedback/takeBack", currentNodeParams({ taskId: id })).done(function () {
+          message("反馈已拿回，可编辑后重新提交");
+          afterTaskChanged();
+        }).fail(showError);
+      });
     } else if (action === "feedback") {
       openFeedback(id);
     } else if (action === "grassroot") {
@@ -737,7 +744,8 @@
       $("#dwTaskSaveDraftBtn").text("保存任务").show();
       $("#dwTaskDirectDispatchBtn").hide();
     } else {
-      $("#dwTaskReceiverWrap").show().find("label").text(receiverLabel());
+      $("#dwTaskReceiverWrap").show();
+      $("#dwTaskReceiverLabel").text(receiverLabel());
       $("#dwTaskSaveDraftBtn").text("保存草稿").show();
       $("#dwTaskDirectDispatchBtn").show();
     }
@@ -776,7 +784,8 @@
     fillTaskModal(task);
     $("#dwTaskParentId").val(id);
     $("#dwTaskModalTitle").text("下发任务");
-    $("#dwTaskReceiverWrap").show().find("label").text(receiverLabel());
+    $("#dwTaskReceiverWrap").show();
+    $("#dwTaskReceiverLabel").text(receiverLabel());
     $("#dwTaskSaveDraftBtn,#dwTaskDirectDispatchBtn").hide();
     $("#dwTaskDispatchBtn").show();
     renderReceiverSelect(text(task.DRAFT_DEPT_NODE_ID), text(task.DRAFT_DEPT_USER_ID));
@@ -2493,22 +2502,22 @@
 
   function isParty() {
     var node = currentNode();
-    return node && text(node.ROLE_CODE) === "PARTY_SENDER";
+    return !!node && text(node.ROLE_CODE) === "PARTY_SENDER";
   }
 
   function isDept() {
     var node = currentNode();
-    return node && text(node.ROLE_CODE) === "DEPT_MINISTER";
+    return !!node && text(node.ROLE_CODE) === "DEPT_MINISTER";
   }
 
   function isStaff() {
     var node = currentNode();
-    return node && text(node.ROLE_CODE) === "STAFF";
+    return !!node && text(node.ROLE_CODE) === "STAFF";
   }
 
   function isOffice() {
     var node = currentNode();
-    return node && text(node.ROLE_CODE) === "OFFICE_DIRECTOR";
+    return !!node && text(node.ROLE_CODE) === "OFFICE_DIRECTOR";
   }
 
   function canCreateTask() {
@@ -2648,6 +2657,11 @@
       return false;
     }
     return number(task.CHILD_COUNT) === 0 || number(task.CHILD_OPEN_COUNT) === 0;
+  }
+
+  function canTakeBackFeedback(task) {
+    return !isViewerOnly() && text(task.STATUS) === "PENDING_CONFIRM" &&
+      text(task.RECEIVER_ID) === currentUserId() && taskMatchesCurrentNode(task);
   }
 
   function canDirectComplete(task) {
@@ -2824,7 +2838,8 @@
     fillTaskModal(task);
     $("#dwTaskParentId").val(id);
     $("#dwTaskModalTitle").text("\u4e0b\u53d1\u4efb\u52a1");
-    $("#dwTaskReceiverWrap").show().find("label").text(receiverLabel());
+    $("#dwTaskReceiverWrap").show();
+    $("#dwTaskReceiverLabel").text(receiverLabel());
     $("#dwTaskSaveDraftBtn,#dwTaskDirectDispatchBtn").hide();
     $("#dwTaskDispatchBtn").show();
     renderReceiverSelect(text(task.DRAFT_DEPT_NODE_ID), text(task.DRAFT_DEPT_USER_ID));
@@ -3389,6 +3404,9 @@
     }
     if (canTakeBack(task)) {
       html += actionBtn("takeBack", id, "\u62ff\u56de", "dw-action-takeback");
+    }
+    if (canTakeBackFeedback(task)) {
+      html += actionBtn("takeBackFeedback", id, "拿回反馈", "dw-action-takeback");
     }
     if (canDirectComplete(task)) {
       html += actionBtn("complete", id, "\u5b8c\u6210", "dw-action-feedback");

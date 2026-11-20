@@ -36,9 +36,9 @@
         <div class="assessment-overview"><h2>考核标准</h2><span id="assessmentAsOf">正在读取考核日期</span></div>
         <section class="assessment-rules" aria-label="考核规则">
             <article class="assessment-rule assessment-rule-annual">
-                <div class="assessment-rule-heading"><span class="assessment-frequency">年</span><h3>年度填报</h3><span class="assessment-rule-target">每年1份</span></div>
+                <div class="assessment-rule-heading"><span class="assessment-frequency">年</span><h3>考核范围</h3><span class="assessment-rule-target">当年已申报</span></div>
                 <p id="assessmentStart">正在加载开始考核日期…</p>
-                <p class="assessment-rule-note">开始考核后未填报扣0.1分；补报后恢复。</p>
+                <p class="assessment-rule-note">仅考核当年度已申报党支部，未申报的不参与考核。</p>
             </article>
             <article class="assessment-rule assessment-rule-monthly">
                 <div class="assessment-rule-heading"><span class="assessment-frequency">项</span><h3>里程碑数量</h3><span class="assessment-rule-target">至少3条</span></div>
@@ -65,7 +65,7 @@
                 <table id="assessmentGrid"></table>
                 <div id="assessmentPager"></div>
             </div>
-            <div class="assessment-table-footer"><span>名称包含“党委”“离休”“总支”的党组织不参与考核</span><span>点击考核明细，查看全部里程碑及扣分原因 ↗</span></div>
+            <div class="assessment-table-footer"><span>仅考核当年度已申报党支部，沿用原组织排除范围</span><span>点击考核明细，查看全部里程碑及扣分原因 ↗</span></div>
         </section>
         <p class="assessment-hint">考核说明：仅显示扣分，不设满分。每条已到期里程碑独立检查；补齐缺项可恢复，已标记的里程碑扣分保留。</p>
     </div>
@@ -73,6 +73,6 @@
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-js.jsp">
     <jsp:param value="<%=importlibs%>" name="importlibs"/>
 </jsp:include>
-<script src="static/pb-modern/yzbyts/yzbyts-assessment.js?v=20261009d"></script>
+<script src="static/pb-modern/yzbyts/yzbyts-assessment.js?v=20261117a"></script>
 </body>
 </html>

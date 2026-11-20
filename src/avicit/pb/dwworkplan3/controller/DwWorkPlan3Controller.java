@@ -1,6 +1,8 @@
 package avicit.pb.dwworkplan3.controller;
 
 import avicit.pb.dwworkplan3.service.DwWorkPlan3Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Controller;
@@ -24,6 +26,7 @@ import java.util.Map;
 @Scope("prototype")
 @RequestMapping("avicit/pb/dwworkplan3/dwWorkPlan3Controller")
 public class DwWorkPlan3Controller {
+    private static final Logger LOGGER = LoggerFactory.getLogger(DwWorkPlan3Controller.class);
     @Autowired
     private DwWorkPlan3Service dwWorkPlanService;
 
@@ -91,7 +94,7 @@ public class DwWorkPlan3Controller {
             public Object run() throws Exception {
                 return dwWorkPlanService.previewImport(file, year, quarter, request);
             }
-        });
+        }, file == null ? "(no file)" : file.getOriginalFilename());
     }
 
     @RequestMapping(value = "api/import/saveDrafts", method = RequestMethod.POST)
@@ -104,7 +107,7 @@ public class DwWorkPlan3Controller {
             public Object run() {
                 return dwWorkPlanService.saveImportDrafts(rows, year, quarter, request);
             }
-        });
+        }, "(preview rows/saveDrafts)");
     }
 
     @RequestMapping(value = "api/import/directDispatch", method = RequestMethod.POST)
@@ -117,7 +120,7 @@ public class DwWorkPlan3Controller {
             public Object run() {
                 return dwWorkPlanService.directDispatchImport(rows, year, quarter, request);
             }
-        });
+        }, "(preview rows/directDispatch)");
     }
 
     @RequestMapping(value = "api/batch/list", method = RequestMethod.POST)
@@ -313,6 +316,17 @@ public class DwWorkPlan3Controller {
         });
     }
 
+    @RequestMapping(value = "api/feedback/takeBack", method = RequestMethod.POST)
+    @ResponseBody
+    public Map<String, Object> takeBackFeedback(@RequestParam(value = "taskId", required = false) final String taskId,
+                                                final HttpServletRequest request) {
+        return call(new Action() {
+            public Object run() {
+                return dwWorkPlanService.takeBackFeedback(taskId, request);
+            }
+        });
+    }
+
     @RequestMapping(value = "api/feedback/prepare", method = RequestMethod.POST)
     @ResponseBody
     public Map<String, Object> prepareFeedback(final HttpServletRequest request) {
@@ -440,6 +454,10 @@ public class DwWorkPlan3Controller {
     }
 
     private Map<String, Object> call(Action action) {
+        return call(action, null);
+    }
+
+    private Map<String, Object> call(Action action, String importFile) {
         try {
             Object value = action.run();
             if (value instanceof Map) {
@@ -453,6 +471,13 @@ public class DwWorkPlan3Controller {
             Map<String, Object> map = new HashMap<String, Object>();
             map.put("flag", "failure");
             map.put("errorMsg", ex.getMessage());
+            if (importFile != null) {
+                String errorId = java.util.UUID.randomUUID().toString();
+                String safeFile = importFile.replace('\r', '_').replace('\n', '_');
+                LOGGER.error("党委计划3.0导入异常 errorId=" + errorId + " file=" + safeFile, ex);
+                map.put("errorId", errorId);
+                map.put("errorMsg", "导入失败，请核对文件或联系管理员。错误编号：" + errorId);
+            }
             return map;
         }
     }

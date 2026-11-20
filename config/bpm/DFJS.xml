@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="党费计算" key="dfjs" globalformid="DFJS" globalformname="党费计算" useNewDesigner="true" iconType="2" isUflow="1">
+  <meta name="processInstanceTitle">#{DUES_TITLE}</meta>
+  <meta name="showTrackInForm">yes</meta>
+  <start name="start1" label="开始" alias="开始" id="2" g="70,180,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/start_event_empty.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="70" y="180" width="55" height="50" />
+    </mxCell>
+    <transition _id="21" name="to taskDraft" to="taskDraft" alias="提交" g="-5,-22">
+      <mxCell id="21" parent="1" source="2" target="3" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+  </start>
+  <task name="taskDraft" label="拟稿人" alias="拟稿人" id="3" g="250,180,55,50" dealtype="3" taskFormId="DFJS" taskFormName="党费计算">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="250" y="180" width="55" height="50" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">no</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <docRights>
+      <docRight type="formSave" name="保存表单" />
+    </docRights>
+    <transition _id="22" name="to taskSecretary" to="taskSecretary" alias="送基层书记阅知" g="-5,-22">
+      <mxCell id="22" parent="1" source="3" target="4" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+  </task>
+  <task name="taskSecretary" label="基层书记阅知" alias="基层书记阅知" id="4" g="430,180,55,50" dealtype="3" taskFormId="DFJS" taskFormName="党费计算" candidate-users="dues-taskSecretary">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="430" y="180" width="55" height="50" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">no</meta>
+    <meta name="userSelectType">auto</meta>
+    <meta name="isAutoGetUser">yes</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="23" name="to taskCommittee" to="taskCommittee" alias="送党委／党总支书记阅知" g="-5,-22">
+      <mxCell id="23" parent="1" source="4" target="5" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+    <actors id="dues-taskSecretary">
+      <actor type="relation">
+        <id>customfunction</id>
+        <name>自定义函数</name>
+        <customfunction>
+          <id>avicit.pb.partydues.DuesActors</id>
+          <name>本支部基层书记</name>
+        </customfunction>
+      </actor>
+    </actors>
+  </task>
+  <task name="taskCommittee" label="党委／党总支书记阅知" alias="党委／党总支书记阅知" id="5" g="610,180,55,50" dealtype="3" taskFormId="DFJS" taskFormName="党费计算" candidate-users="dues-taskCommittee">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="610" y="180" width="55" height="50" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">no</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="24" name="to taskOffice" to="taskOffice" alias="送党建室阅知" g="-5,-22">
+      <mxCell id="24" parent="1" source="5" target="6" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+    <actors id="dues-taskCommittee">
+      <actor type="relation">
+        <id>allorguser</id>
+        <name>所有组织</name>
+      </actor>
+    </actors>
+  </task>
+  <task name="taskOffice" label="党建室阅知" alias="党建室阅知" id="6" g="790,180,55,50" dealtype="3" taskFormId="DFJS" taskFormName="党费计算">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="790" y="180" width="55" height="50" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">no</meta>
+    <meta name="userSelectType">auto</meta>
+    <meta name="isAutoGetUser">yes</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="25" name="to end1" to="end1" alias="阅知" g="-5,-22">
+      <mxCell id="25" parent="1" source="6" target="7" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+  </task>
+  <end name="end1" label="结束" alias="结束" id="7" g="970,180,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/end_event_terminate.png;" parent="1" vertex="1">
+      <mxGeometry as="geometry" x="970" y="180" width="55" height="50" />
+    </mxCell>
+    <on event="start">
+      <event-listener class="avicit.pb.partydues.DuesCompleted" name="标记党费计算流程完成" />
+    </on>
+  </end>
+</process>

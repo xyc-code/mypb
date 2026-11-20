@@ -13,9 +13,11 @@ public interface YzbytsAssessmentDAO {
     List<String> findOrgIdentities();
     List<String> findYears();
     List<Configuration> findConfigurations();
-    long countOrganizations(@Param("partyName") String partyName);
-    List<Organization> findOrganizationPage(@Param("partyName") String partyName,
-            @Param("offset") long offset, @Param("limit") long limit);
+    long countOrganizations(@Param("year") String year, @Param("partyName") String partyName, @Param("visibleSql") String visibleSql);
+    List<Organization> findOrganizationPage(@Param("year") String year, @Param("partyName") String partyName,
+            @Param("offset") long offset, @Param("limit") long limit, @Param("visibleSql") String visibleSql);
+    List<Organization> findVisibleOrganizations(@Param("year") String year, @Param("partyId") String partyId,
+            @Param("visibleSql") String visibleSql);
     List<Organization> findOrganizations(@Param("orgIdentity") String orgIdentity,
             @Param("partyId") String partyId);
     List<MainRecord> lockMainRecords(@Param("partyIds") List<String> partyIds,

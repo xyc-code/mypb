@@ -53,6 +53,7 @@
             {name: 'MEMBER_NAME', label: '姓名', width: 95},
             {name: 'EMPLOYEE_CODE', label: '工号', width: 100},
             {name: 'PARTY_TYPE_NAME', label: '党员类别', width: 90, align: 'center'},
+            {name: 'MEETING_NAME', label: '党委会届次／会议名称', width: 220},
             {name: 'MEETING_DATE', label: '党委会讨论日期', width: 120, align: 'center', formatter: dateOnly},
             {name: 'RECEIVER_ORG_NAME', label: '接收党组织', width: 190},
             {name: 'TITLE', label: '通知标题', width: 360, formatter: function (value, options, row) {

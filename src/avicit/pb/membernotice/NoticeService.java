@@ -43,8 +43,8 @@ public class NoticeService {
         String sql = " from DYN_DYFSYZ a left join BPM_HIST_PROCINST h on h.DBID_=a.PROCESS_INSTANCE_ID "
                 + "where a.ID in (" + permission.visibleIds(request) + ")";
         if (!text(keyword).isEmpty()) {
-            sql += " and (a.EMPLOYEE_CODE like ? or a.MEMBER_NAME like ? or a.RECEIVER_ORG_NAME like ? or a.TITLE like ?)";
-            for (int i = 0; i < 4; i++) args.add("%" + keyword.trim() + "%");
+            sql += " and (a.EMPLOYEE_CODE like ? or a.MEMBER_NAME like ? or a.RECEIVER_ORG_NAME like ? or a.TITLE like ? or a.MEETING_NAME like ?)";
+            for (int i = 0; i < 5; i++) args.add("%" + keyword.trim() + "%");
         }
         if (!text(type).isEmpty()) { sql += " and a.PARTY_TYPE_NAME=?"; args.add(type); }
         if (!text(state).isEmpty()) { sql += " and (" + STATE + ")=?"; args.add(state); }
@@ -59,7 +59,7 @@ public class NoticeService {
         List<Object> pageArgs = new ArrayList<Object>(args);
         pageArgs.add((long) current * length); pageArgs.add((long) (current - 1) * length);
         List<Map<String, Object>> rows = jdbc.queryForList("select * from (select q.*,rownum RN from (select a.ID,a.EMPLOYEE_CODE,"
-                + "a.MEMBER_NAME,a.RECEIVER_ORG_NAME,a.PARTY_TYPE_NAME,a.TITLE,a.PROCESS_INSTANCE_ID,"
+                + "a.MEMBER_NAME,a.RECEIVER_ORG_NAME,a.PARTY_TYPE_NAME,a.MEETING_NAME,a.TITLE,a.PROCESS_INSTANCE_ID,"
                 + "case when a.PROCESS_INSTANCE_ID is null then 1 else 0 end IS_DRAFT,"
                 + "to_char(a.MEETING_DATE,'YYYY-MM-DD') MEETING_DATE,to_char(a.REGULAR_DATE,'YYYY-MM-DD') REGULAR_DATE,"
                 + "to_char(a.CREATION_DATE,'YYYY-MM-DD HH24:MI:SS') CREATION_DATE," + STATE + " NOTICE_STATE"
@@ -182,22 +182,22 @@ public class NoticeService {
     }
     public Map<String, Object> member(String code, HttpServletRequest request) {
         require(!text(SessionHelper.getLoginSysUserId(request)).isEmpty(), "请先登录");
-        require(!code.isEmpty(), "工号为空，无法匹配党员");
-        List<Map<String, Object>> members = jdbc.queryForList("select m.ID,m.USER_CODE,u.NAME from PARTY_MEMBER m "
-                + "left join SYS_USER u on u.ID=m.USER_ID where m.USER_CODE=?", code);
-        require(members.size() == 1, members.isEmpty() ? "工号未匹配到党员" : "工号匹配到多条党员记录，请核对党员库");
+        require(!code.isEmpty(), "工号为空，无法匹配用户");
+        List<Map<String, Object>> members = jdbc.queryForList("select m.ID,coalesce(m.USER_CODE,u.NO) USER_CODE,u.NAME from SYS_USER u "
+                + "left join PARTY_MEMBER m on m.USER_ID=u.ID where m.USER_CODE=? or u.NO=?", code, code);
+        require(members.size() == 1, members.isEmpty() ? "工号未匹配到系统用户" : "工号匹配到多条记录，请核对人员信息");
         String name = text(members.get(0).get("NAME"));
-        require(!name.isEmpty(), "匹配党员缺少关联姓名，请核对党员库");
+        require(!name.isEmpty(), "匹配用户缺少姓名，请核对人员信息");
         return members.get(0);
     }
     public Map<String, Object> memberByUser(String userId, HttpServletRequest request) {
         require(!text(SessionHelper.getLoginSysUserId(request)).isEmpty(), "请先登录");
         require(!text(userId).isEmpty(), "请选择姓名");
-        List<Map<String, Object>> members = jdbc.queryForList("select m.ID,m.USER_CODE,u.NAME,o.PARTY_NAME "
-                + "from PARTY_MEMBER m left join SYS_USER u on u.ID=m.USER_ID "
-                + "left join PARTY_ORGANIZATION o on o.ID=m.PARTY_ID where m.USER_ID=?", userId);
-        require(members.size() == 1, members.isEmpty() ? "所选用户未关联党员记录，请核对党员库" : "所选用户关联多条党员记录，请核对党员库");
-        require(!text(members.get(0).get("NAME")).isEmpty(), "匹配党员缺少关联姓名，请核对党员库");
+        List<Map<String, Object>> members = jdbc.queryForList("select m.ID,coalesce(m.USER_CODE,u.NO) USER_CODE,u.NAME,o.PARTY_NAME "
+                + "from SYS_USER u left join PARTY_MEMBER m on m.USER_ID=u.ID "
+                + "left join PARTY_ORGANIZATION o on o.ID=m.PARTY_ID where u.ID=?", userId);
+        require(members.size() == 1, members.isEmpty() ? "所选用户不存在，请核对人员信息" : "所选用户关联多条党员记录，请核对党员库");
+        require(!text(members.get(0).get("NAME")).isEmpty(), "匹配用户缺少姓名，请核对人员信息");
         return members.get(0);
     }
     public String create(Map<String, String> data, HttpServletRequest request) {

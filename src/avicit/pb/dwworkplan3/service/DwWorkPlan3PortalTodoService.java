@@ -8,8 +8,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallbackWithoutResult;
+import org.springframework.transaction.support.TransactionSynchronizationAdapter;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.servlet.http.HttpServletRequest;
 import java.time.Instant;
@@ -34,9 +43,22 @@ public class DwWorkPlan3PortalTodoService {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PortalBusinessTodoService portalBusinessTodoService;
+    @Autowired
+    @Qualifier("transactionManagerMybatis")
+    private PlatformTransactionManager transactionManager;
 
-    public void syncTaskTodo(String taskId, HttpServletRequest request) {
+    public void syncTaskTodo(final String taskId, final HttpServletRequest request) {
         if (StringUtils.isBlank(taskId)) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            // 通用待办带 Hibernate 事务；业务提交后挂起 JDBC 事务资源，再同步待办。
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                if (sync instanceof TaskTodoSynchronization && taskId.equals(((TaskTodoSynchronization) sync).taskId)) {
+                    return;
+                }
+            }
+            TransactionSynchronizationManager.registerSynchronization(new TaskTodoSynchronization(taskId, request));
             return;
         }
         try {
@@ -57,6 +79,28 @@ public class DwWorkPlan3PortalTodoService {
             }
         } catch (Exception e) {
             LOGGER.warn("同步党委计划3.0门户待办失败, taskId={}", taskId, e);
+        }
+    }
+
+    private class TaskTodoSynchronization extends TransactionSynchronizationAdapter {
+        private final String taskId;
+        private final HttpServletRequest request;
+
+        private TaskTodoSynchronization(String taskId, HttpServletRequest request) {
+            this.taskId = taskId;
+            this.request = request;
+        }
+
+        @Override
+        public void afterCommit() {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+            template.execute(new TransactionCallbackWithoutResult() {
+                @Override
+                protected void doInTransactionWithoutResult(TransactionStatus status) {
+                    syncTaskTodo(taskId, request);
+                }
+            });
         }
     }
 

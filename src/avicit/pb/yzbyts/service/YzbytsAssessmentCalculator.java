@@ -40,11 +40,10 @@ public final class YzbytsAssessmentCalculator {
                 main = record;
             }
         }
+        if (main == null) throw new IllegalArgumentException("党组织未申报" + year + "年度一支部一特色，不参与考核");
         List<Milestone> selected = new ArrayList<Milestone>();
-        if (main != null) {
-            for (Milestone milestone : milestones) {
-                if (main.id.equals(milestone.mainId)) selected.add(milestone);
-            }
+        for (Milestone milestone : milestones) {
+            if (main.id.equals(milestone.mainId)) selected.add(milestone);
         }
         Collections.sort(selected, new Comparator<Milestone>() {
             @Override public int compare(Milestone a, Milestone b) {
@@ -60,17 +59,10 @@ public final class YzbytsAssessmentCalculator {
         Calculation calculation = new Calculation();
         YzbytsAssessmentDTO result = organizationResult(organization, year, start, now);
         calculation.result = result;
-        result.submitted = main != null;
+        result.submitted = true;
         result.milestoneCount = selected.size();
         result.missingMilestoneCount = Math.max(0, 3 - selected.size());
 
-        Item submission = item(year + ":SUBMISSION", "年度提交", start);
-        complete(submission, result.due, !result.submitted,
-                "未填报" + year + "年度一支部一特色，扣0.1分", "已填报年度一支部一特色");
-        if (belongs(submission, targetMonth)) {
-            result.items.add(submission);
-            result.submissionDeduction = submission.deduction;
-        }
         for (int index = selected.size() + 1; index <= 3; index++) {
             Item missing = item(year + ":MISSING:" + index, "缺少里程碑" + index, start);
             complete(missing, result.due, true, year + "年度至少应填报3条里程碑，缺少第"

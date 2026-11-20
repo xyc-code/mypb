@@ -55,7 +55,6 @@ public class DwWorkPlan3Service {
     @Autowired
     private DwWorkPlan3PortalTodoService portalTodoService;
 
-    private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd");
     private static final String TASK_ATTACHMENT_ELEMENT_ID = "dwTaskAttachment";
     private static final String FEEDBACK_ATTACHMENT_ELEMENT_ID = "dwFeedbackAttachment";
     private static final String[] IMPORT_HEADERS = new String[]{"任务标题", "工作目标", "工作内容", "截止日期", "接收科员", "备注"};
@@ -302,12 +301,15 @@ public class DwWorkPlan3Service {
                     status, userId, nodeUserName, userId, nodeUserName, string(currentNode.get("ID")),
                     draftDept.get("nodeId"), draftDept.get("userId"), draftDept.get("name"), attachmentId);
         } else {
-            jdbcTemplate.update("update DYN_DW_PLAN3_TASK set LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?," +
+            int updated = jdbcTemplate.update("update DYN_DW_PLAN3_TASK set LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?," +
                             "BATCH_ID=nvl(?,BATCH_ID),TITLE=?,CONTENT=?,TARGET_DESC=?,PLAN_DEADLINE=?,STATUS=?,DRAFT_DEPT_NODE_ID=?,DRAFT_DEPT_USER_ID=?,DRAFT_DEPT_NAME=?,ATTACHMENT_ID=? " +
                             "where ID=? and PARENT_ID is null and TASK_LEVEL=? and STATUS=? and RECEIVER_ID=? and (PERSON_NODE_ID=? or (PERSON_NODE_ID is null and TASK_LEVEL=?))",
                     userId, request.getRemoteAddr(), value(p, "batchId"), value(p, "title"), emptyToNull(value(p, "content")),
                     emptyToNull(value(p, "targetDesc")), date(value(p, "planDeadline")), status, draftDept.get("nodeId"), draftDept.get("userId"), draftDept.get("name"), attachmentId,
                     id, taskLevel, DwWorkPlan3Constants.STATUS_DRAFT, userId, string(currentNode.get("ID")), taskLevel);
+            if (updated == 0) {
+                return failure("任务已变更或当前身份不能编辑，请刷新后重试");
+            }
         }
         bindAttachment(attachmentId, id, "ROOT_TASK", request);
         if (selfTask) {
@@ -318,6 +320,7 @@ public class DwWorkPlan3Service {
         return result;
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> directDispatchRoot(Map<String, String> p, HttpServletRequest request) {
         Map<String, Object> currentNode = currentUserNode(request);
         if (currentNode == null) {
@@ -344,7 +347,7 @@ public class DwWorkPlan3Service {
         return dispatchChild(p, request);
     }
 
-    @Transactional
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> batchDirectDispatch(String ids, HttpServletRequest request) {
         Map<String, Object> currentNode = currentUserNode(request);
         if (currentNode == null || !DwWorkPlan3Constants.ROLE_OFFICE.equals(string(currentNode.get("ROLE_CODE")))) {
@@ -393,6 +396,7 @@ public class DwWorkPlan3Service {
         return result;
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> dispatchChild(Map<String, String> p, HttpServletRequest request) {
         String userId = loginUser(request);
         Map<String, Object> currentNode = currentUserNode(request);
@@ -406,7 +410,7 @@ public class DwWorkPlan3Service {
             return failure("\u53ea\u6709\u515a\u59d4\u8ba1\u5212\u4e0b\u53d1\u8005\u3001\u90e8\u957f\u548c\u5ba4\u4e3b\u4efb\u53ef\u4ee5\u53d1\u9001\u4efb\u52a1");
         }
         String parentId = value(p, "parentId");
-        Map<String, Object> parent = queryOne("select * from DYN_DW_PLAN3_TASK where ID=?", parentId);
+        Map<String, Object> parent = queryOne("select * from DYN_DW_PLAN3_TASK where ID=? for update", parentId);
         if (!userId.equals(string(parent.get("RECEIVER_ID")))) {
             return failure("\u53ea\u6709\u4efb\u52a1\u63a5\u6536\u4eba\u53ef\u4ee5\u7ee7\u7eed\u4e0b\u53d1\u8be5\u4efb\u52a1");
         }
@@ -608,13 +612,14 @@ public class DwWorkPlan3Service {
         return success();
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> submitFeedback(Map<String, String> p, HttpServletRequest request) {
         ensureFeedbackTargetColumns();
         String taskId = value(p, "taskId");
         if (StringUtils.isBlank(taskId)) {
             return failure("\u8bf7\u9009\u62e9\u4efb\u52a1");
         }
-        Map<String, Object> task = queryOne("select * from DYN_DW_PLAN3_TASK where ID=?", taskId);
+        Map<String, Object> task = queryOne("select * from DYN_DW_PLAN3_TASK where ID=? for update", taskId);
         if (!loginUser(request).equals(string(task.get("RECEIVER_ID")))) {
             return failure("\u53ea\u6709\u4efb\u52a1\u63a5\u6536\u4eba\u53ef\u4ee5\u63d0\u4ea4\u53cd\u9988");
         }
@@ -625,8 +630,18 @@ public class DwWorkPlan3Service {
         if (DwWorkPlan3Constants.STATUS_COMPLETED.equals(status)) {
             return failure("\u4efb\u52a1\u5df2\u5b8c\u6210\uff0c\u4e0d\u80fd\u91cd\u590d\u63d0\u4ea4\u53cd\u9988");
         }
+        if (!DwWorkPlan3Constants.STATUS_DOING.equals(status) && !DwWorkPlan3Constants.STATUS_RETURNED.equals(status)) {
+            return failure("请先接收任务，再提交反馈");
+        }
+        if (!taskMatchesCurrentNode(task, currentUserNode(request))) {
+            return failure("请切换到该任务对应的人员树身份后再操作");
+        }
         if (!allChildrenCompleted(taskId)) {
             return failure("\u4e0b\u7ea7\u4efb\u52a1\u5c1a\u672a\u5168\u90e8\u5b8c\u6210\uff0c\u6682\u4e0d\u80fd\u53cd\u9988");
+        }
+        Map<String, Object> grassrootCheck = checkRequiredGrassrootCompletion(taskId);
+        if (!"success".equals(grassrootCheck.get("flag"))) {
+            return grassrootCheck;
         }
         Map<String, Object> draft = feedbackDraft(taskId);
         String preparedId = usablePreparedId(value(p, "preparedId"));
@@ -647,7 +662,7 @@ public class DwWorkPlan3Service {
         if (StringUtils.isBlank(attachmentId) && draft != null) {
             attachmentId = emptyToNull(string(draft.get("ATTACHMENT_ID")));
         }
-        if (draft != null && !hasFeedbackHistory(taskId)) {
+        if (draft != null) {
             jdbcTemplate.update("update DYN_DW_PLAN3_FEEDBACK set FEEDBACK_USER_ID=?,FEEDBACK_USER_NAME=?,FEEDBACK_CONTENT=?,FEEDBACK_TIME=sysdate,ATTACHMENT_ID=?,CONFIRM_RESULT=?," +
                             "TARGET_USER_ID=?,TARGET_USER_NAME=?,TARGET_PERSON_NODE_ID=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=? where ID=?",
                     loginUser(request), feedbackUserName, emptyToNull(feedbackContent), attachmentId,
@@ -679,6 +694,29 @@ public class DwWorkPlan3Service {
         return result;
     }
 
+    @Transactional("transactionManagerMybatis")
+    public Map<String, Object> takeBackFeedback(String taskId, HttpServletRequest request) {
+        Map<String, Object> task = queryOne("select * from DYN_DW_PLAN3_TASK where ID=?", taskId);
+        if (!loginUser(request).equals(string(task.get("RECEIVER_ID")))
+                || !taskMatchesCurrentNode(task, currentUserNode(request))) {
+            return failure("只能拿回当前身份下自己的反馈");
+        }
+        List<Map<String, Object>> pending = jdbcTemplate.queryForList("select * from DYN_DW_PLAN3_FEEDBACK where TASK_ID=? and CONFIRM_RESULT=? for update",
+                taskId, DwWorkPlan3Constants.FEEDBACK_PENDING);
+        if (!DwWorkPlan3Constants.STATUS_PENDING_CONFIRM.equals(string(task.get("STATUS")))
+                || pending.isEmpty()
+                || !DwWorkPlan3Constants.FEEDBACK_PENDING.equals(string(pending.get(0).get("CONFIRM_RESULT")))) {
+            return failure("反馈已审核或已拿回，不能拿回编辑");
+        }
+        Map<String, Object> feedback = pending.get(0);
+        jdbcTemplate.update("update DYN_DW_PLAN3_FEEDBACK set CONFIRM_RESULT=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=? where ID=?",
+                DwWorkPlan3Constants.FEEDBACK_DRAFT, loginUser(request), request.getRemoteAddr(), feedback.get("ID"));
+        jdbcTemplate.update("update DYN_DW_PLAN3_TASK set STATUS=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=? where ID=?",
+                DwWorkPlan3Constants.STATUS_DOING, loginUser(request), request.getRemoteAddr(), taskId);
+        syncPortalTodo(taskId, request);
+        return success();
+    }
+
     public Map<String, Object> listFeedbackTargets(String taskId, HttpServletRequest request) {
         ensureFeedbackTargetColumns();
         if (StringUtils.isBlank(taskId)) {
@@ -703,12 +741,14 @@ public class DwWorkPlan3Service {
         return result;
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> confirmFeedback(String feedbackId, HttpServletRequest request) {
         return confirmFeedback(feedbackId, null, request);
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> confirmFeedback(String feedbackId, String content, HttpServletRequest request) {
-        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=?", feedbackId);
+        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=? for update", feedbackId);
         if (!canConfirmFeedback(feedback, request)) {
             return failure("\u53ea\u6709\u4efb\u52a1\u4e0b\u53d1\u4eba\u53ef\u4ee5\u786e\u8ba4\u53cd\u9988");
         }
@@ -725,10 +765,10 @@ public class DwWorkPlan3Service {
         return success();
     }
 
-    @Transactional
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> confirmAndForwardFeedback(String feedbackId, String content, String targetUserId,
                                                          HttpServletRequest request) {
-        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=?", feedbackId);
+        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=? for update", feedbackId);
         if (!DwWorkPlan3Constants.FEEDBACK_PENDING.equals(string(feedback.get("CONFIRM_RESULT")))) {
             return failure("\u8be5\u53cd\u9988\u5df2\u7ecf\u5904\u7406\uff0c\u4e0d\u80fd\u91cd\u590d\u786e\u8ba4");
         }
@@ -790,8 +830,9 @@ public class DwWorkPlan3Service {
         syncPortalTodo(string(feedback.get("PARENT_ID")), request);
     }
 
+    @Transactional("transactionManagerMybatis")
     public Map<String, Object> returnFeedback(String feedbackId, String reason, HttpServletRequest request) {
-        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=?", feedbackId);
+        Map<String, Object> feedback = queryOne("select f.*,t.SENDER_ID,t.PARENT_ID,t.TITLE,t.TASK_LEVEL,t.PERSON_NODE_ID from DYN_DW_PLAN3_FEEDBACK f join DYN_DW_PLAN3_TASK t on f.TASK_ID=t.ID where f.ID=? for update", feedbackId);
         String taskId = string(feedback.get("TASK_ID"));
         if (!canConfirmFeedback(feedback, request)) {
             return failure("\u53ea\u6709\u4efb\u52a1\u4e0b\u53d1\u4eba\u53ef\u4ee5\u9000\u56de\u53cd\u9988");
@@ -833,7 +874,7 @@ public class DwWorkPlan3Service {
                 "case when exists(select 1 from DYN_DW_PLAN3_TASK p where p.ID=t.PARENT_ID and p.ATTACHMENT_ID is not null) then 'Y' else 'N' end HAS_PARENT_ATTACHMENT," +
                 "(select count(1) from DYN_DW_PLAN3_TASK c where c.PARENT_ID=t.ID) CHILD_COUNT," +
                 "(select count(1) from DYN_DW_PLAN3_TASK c where c.PARENT_ID=t.ID and c.STATUS<>?) CHILD_OPEN_COUNT," +
-                "case when t.PLAN_DEADLINE<sysdate and t.STATUS<>? then 'Y' else 'N' end OVERDUE," +
+                "case when t.PLAN_DEADLINE<trunc(sysdate) and t.STATUS<>? then 'Y' else 'N' end OVERDUE," +
                 "case when t.RECEIVER_ID=? and t.STATUS in (?,?,?) then 'Y' " +
                 "when t.SENDER_ID=? and t.STATUS=? then 'Y' " +
                 "when t.PARENT_ID is null and t.TASK_LEVEL=? and t.STATUS=? and (" +
@@ -2080,7 +2121,7 @@ public class DwWorkPlan3Service {
             }
             if (cell.getCellType() == Cell.CELL_TYPE_NUMERIC) {
                 if (org.apache.poi.ss.usermodel.DateUtil.isCellDateFormatted(cell)) {
-                    return DATE_FORMAT.format(cell.getDateCellValue());
+                    return dateFormat().format(cell.getDateCellValue());
                 }
                 double value = cell.getNumericCellValue();
                 long rounded = Math.round(value);
@@ -2110,8 +2151,10 @@ public class DwWorkPlan3Service {
         if (cell == null) {
             return "";
         }
-        if (cell.getCellType() == Cell.CELL_TYPE_NUMERIC && org.apache.poi.ss.usermodel.DateUtil.isCellDateFormatted(cell)) {
-            return DATE_FORMAT.format(cell.getDateCellValue());
+        boolean numeric = cell.getCellType() == Cell.CELL_TYPE_NUMERIC
+                || (cell.getCellType() == Cell.CELL_TYPE_FORMULA && cell.getCachedFormulaResultType() == Cell.CELL_TYPE_NUMERIC);
+        if (numeric && org.apache.poi.ss.usermodel.DateUtil.isCellDateFormatted(cell)) {
+            return dateFormat().format(cell.getDateCellValue());
         }
         return cellText(cell);
     }
@@ -2129,7 +2172,11 @@ public class DwWorkPlan3Service {
             try {
                 SimpleDateFormat format = new SimpleDateFormat(patterns[i]);
                 format.setLenient(false);
-                return DATE_FORMAT.format(format.parse(text));
+                java.text.ParsePosition position = new java.text.ParsePosition(0);
+                Date parsed = format.parse(text, position);
+                if (parsed != null && position.getIndex() == text.length()) {
+                    return dateFormat().format(parsed);
+                }
             } catch (Exception ignored) {
             }
         }
@@ -2155,7 +2202,7 @@ public class DwWorkPlan3Service {
                 "select count(1) TOTAL," +
                         "sum(case when t.STATUS=? then 1 else 0 end) COMPLETED," +
                         "sum(case when t.STATUS=? then 1 else 0 end) PENDING_CONFIRM," +
-                        "sum(case when t.PLAN_DEADLINE<sysdate and t.STATUS<>? then 1 else 0 end) OVERDUE " +
+                        "sum(case when t.PLAN_DEADLINE<trunc(sysdate) and t.STATUS<>? then 1 else 0 end) OVERDUE " +
                         "from DYN_DW_PLAN3_TASK t" + rootWhere,
                 prependArgs(rootArgs, DwWorkPlan3Constants.STATUS_COMPLETED,
                         DwWorkPlan3Constants.STATUS_PENDING_CONFIRM, DwWorkPlan3Constants.STATUS_COMPLETED)));
@@ -2914,13 +2961,6 @@ public class DwWorkPlan3Service {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private boolean hasFeedbackHistory(String taskId) {
-        Integer count = jdbcTemplate.queryForObject(
-                "select count(1) from DYN_DW_PLAN3_FEEDBACK where TASK_ID=? and nvl(CONFIRM_RESULT,?)<>?",
-                Integer.class, taskId, DwWorkPlan3Constants.FEEDBACK_PENDING, DwWorkPlan3Constants.FEEDBACK_DRAFT);
-        return count != null && count > 0;
-    }
-
     private String usablePreparedId(String id) {
         id = StringUtils.trimToEmpty(id);
         if (StringUtils.isBlank(id) || id.length() > 50 || !id.matches("[A-Za-z0-9_\\-]+")) {
@@ -3280,12 +3320,21 @@ public class DwWorkPlan3Service {
         return Integer.valueOf(value);
     }
 
+    private SimpleDateFormat dateFormat() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
+        format.setLenient(false);
+        return format;
+    }
+
     private Date date(String value) {
         if (StringUtils.isBlank(value)) {
             return null;
         }
         try {
-            return DATE_FORMAT.parse(value);
+            if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                throw new ParseException("Invalid date", 0);
+            }
+            return dateFormat().parse(value);
         } catch (ParseException e) {
             throw new IllegalArgumentException("Invalid date: " + value);
         }
@@ -3293,7 +3342,7 @@ public class DwWorkPlan3Service {
 
     private String dateString(Object value) {
         if (value instanceof Date) {
-            return DATE_FORMAT.format((Date) value);
+            return dateFormat().format((Date) value);
         }
         return value == null ? "" : String.valueOf(value);
     }

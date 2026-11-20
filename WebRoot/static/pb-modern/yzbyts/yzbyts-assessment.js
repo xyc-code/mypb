@@ -191,7 +191,6 @@
         colModel: [
             { name: 'partyId', key: true, hidden: true },
             { label: '党组织名称', name: 'partyName', width: 280 },
-            { label: '未填报扣分', name: 'submissionDeduction', width: 150, align: 'center', formatter: function (value, options, row) { return deduction(value, row); } },
             { label: '里程碑不足扣分', name: 'missingDeduction', width: 150, align: 'center', formatter: function (value, options, row) { return deduction(value, row); } },
             { label: '里程碑逾期扣分', name: 'milestoneDeduction', width: 150, align: 'center', formatter: function (value, options, row) { return deduction(value, row); } },
             { label: '总扣分', name: 'totalDeduction', width: 150, align: 'center', formatter: function (value, options, row) { return deduction(value, row, true); } },

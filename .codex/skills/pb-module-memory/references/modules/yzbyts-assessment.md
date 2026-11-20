@@ -1,5 +1,23 @@
 # Module Memory: 一支部一特色考核
 
+## 2026-11-17 仅已申报党支部参与考核（最新规则）
+
+- 用户明确要求修改代码：只考核申报了的党支部，未申报不考核；以前计算结果不用管，不执行历史业务成绩清理或重算。本条替代早期“未填报也考核”的规则。
+- 申报认定为 `DYN_D_YZBYTS` 存在对应 `PARTY_ID` 与 `TRIM(NF)` 记录，不增加审批、角色、组织或配置条件。保留原组织排除和页面行数据权限。
+- 年度列表、总数及详情按所选年度申报记录筛选；月度组织域发现/组织名单仅取有申报记录者，只计算实际申报且不晚于目标月所在年的业务年度，保留往年项目跨年到期，不再补入未申报的当前年度。
+- 计算器无申报不计算，不再生成年度提交扣分项；已申报的缺里程碑、到期检查及永久扣分规则不变。DTO原字段保留兼容，`submissionDeduction`为零；页面移除“未填报扣分”列，说明与JS版本更新为20261117a。
+- 涉及DAO/Mapper、Service、Calculator、考核JSP/JS及文档和测试；不改表结构、历史成绩或统一Writer。
+- 验证：先在旧代码复现未申报组织域仍被月度发现；修改后185项真实DM/Spring/MyBatis回归通过，覆盖名单/总数/详情/权限交集、无申报/仅往年/仅未来申报、跨年里程碑、原扣分及事务回滚。测试数据均使用既有专用域，执行后清理；测试夹具补全当前Writer已要求的部门映射，不改变业务部门规则。日志 `logs/yzbyts-submitted-{before,after,regression}.log`。
+- 三个Java源已用JDK8编译到运行classes，Mapper源码/运行文件SHA256一致；Tomcat/Redis已重启，登录页和新版静态JS均HTTP200，运行JS已无“未填报扣分”列。JS语法和指定变更文件检查通过；本轮未做登录后浏览器交互，未打内网包。
+
+## 2026-11-13 纪委不参与考核
+
+- 用户明确要求一支部一特色、铸心共建、主题党日不考核纪委，并要求本地实施。沿用名称筛选，排除名称包含“纪委”或“纪律检查委员会”的组织，不新增类型、权限或配置条件。
+- `YzbytsAssessmentMapper.xml` 的 `eligibleOrganization` 同时覆盖实时列表/总数、详情、组织域发现和月度收集；运行 Mapper 已同步。填报及总结不改，历史月度结果未清理，重算也不会自动删除旧结果。
+- 新增 `YzbytsAssessmentTest commission` 专项，真实 DM/Spring/MyBatis 15 项检查通过，覆盖简称/全称、普通支部对照、列表/详情/月度及无新扣分标记。旧代码已复现纪委被计入列表。
+- 全量回归在既有月度写入断言失败：测试组织无完整部门映射，被当前 Writer 跳过；本次不改既有部门规则或旧断言。日志 `logs/yzbyts-commission-{before,after,targeted}.log`。
+- 本次仅改 Mapper，无业务 Java 编译需求；测试源码已用 JDK8 编译。三个运行 Mapper 与源码 SHA256 一致，Tomcat/Redis 已重启，登录页 HTTP200；未进行登录后浏览器验收，未打内网包。
+
 ## Identity
 
 - Module name: 一支部一特色考核
@@ -9,9 +27,9 @@
 
 ## Business
 
-- 名称包含党委、离休、总支的党组织排除，其余全部参与，包括未填报；不增加类型、有效标志、根节点、审批状态等业务限制。
+- 沿用现有名称排除规则，仅对应年度有申报主表的支部参与；未申报不考核，不增加类型、有效标志、根节点、审批状态等业务限制。
 - 年度来自 NF，默认上海当前自然年，支持已有历史年；当前年无填报也可考核。
-- 开始日取 DYN_YZBYTSKHRQ.KH_MONTH/KH_DAY；当天起，无主表扣0.1、缺里程碑补足3条每条0.1；实际超过3条全部考核。
+- 开始日取 DYN_YZBYTSKHRQ.KH_MONTH/KH_DAY；当天起，已申报但缺里程碑补足3条每条0.1；实际超过3条全部考核；无主表不参与。
 - 已有里程碑计划完成时间加24小时后缺佐证或非已完成扣0.1，同条不重复；KHSFKF=是永久保留。缺项补齐可恢复。
 - 查询/月度收集运行时认定；首次计算前已补齐且无旧标记不追溯。无上传/完成时点历史，不能推断逾期曾发生。
 - 一组织一年一份主表；重复、缺计划日期等显式异常，不任取一份或当零分。
@@ -59,7 +77,7 @@
 ## Next Time
 
 - 先读本记忆、docs/yzbyts-assessment.md及monthly-assessment.md。
-- 不将团委11月至次年10月考核年度套用本模块，不恢复旧代码“只取已填报组织”的漏洞。
+- 不将团委11月至次年10月考核年度套用本模块；2026-11-17起按用户最新要求仅已申报支部考核。
 
 ## 2026-10-21 年度总结页面续作
 
@@ -137,3 +155,52 @@
 - 待交付Java在独立目录干净编译，与运行目录对应class逐个SHA256一致；沿用本轮152项真实DM/Spring/Controller回归及21项前端年度检查，不修改或清理原始业务数据。
 - 内网须用JDK8编译源文件到运行classes目录并重启Tomcat；Java源码包不含class、环境配置、JAR、日志或测试数据。本次仅生成交付包，未确认新包已部署，不更新新包部署基线。
 - 已知非阻断项：主题1000汉字的数据库容量问题仍记录于docs/yzbyts-summary.md，本次未擅自扩大表字段。
+## 2026-10-23 总结填写灰色提示与导出对齐
+
+- 按用户图片为活动目标、活动背景、工作思路、具体做法、突出成效五个输入框添加placeholder，页面局部CSS显示灰色；空值时提示、输入后隐藏，提示不作为填报内容。图片字数仅作参考，不改变既有字数上限及必填规则；工作思路沿用现有独立字段。
+- Excel表头和正文统一显式设置水平左对齐、垂直居中，正文保留自动换行及照片嵌入。修改SummaryService、SummaryEdit.jsp、summary.css；编辑页CSS版本20261023r1。
+- summary后端编译完成；152项真实DM/Spring回归通过，实际生成xlsx的14个表头及10个正文单元格逐个检查均为left/center。五项placeholder属性检查通过，前端冲突扫描2文件0警告。
+- 按运行手册重启Tomcat和Redis，登录页HTTP 200；本轮未进行登录后浏览器业务验收，未打内网包。
+
+## 2026-10-23 总结提交时间仅显示年月日
+
+- 用户反馈列表提交时间显示13位毫秒时间戳，并明确要求页面及Excel均只显示年月日。
+- 最终只改SummaryService.sourceSql()选择列：S.SUBMITTED_AT改为TO_CHAR(S.SUBMITTED_AT,'YYYY-MM-DD') SUBMITTED_AT。list/get/export共用查询，在JSON序列化前统一返回日期字符串；原始提交时刻仍按已有SYSDATE写入数据库。
+- 本轮JS与列表JSP无需修改；内网手动改上述Java查询一处，重新编译并重启Tomcat即可，无SQL迁移。
+- 后端编译通过，152项DM/Spring回归通过；另以真实DM验证TIMESTAMP值转换，7条实际提交记录的列表/详情返回字符串日期、7个Excel提交日期单元格均为YYYY-MM-DD。未打包、未提交推送。
+- 本地Tomcat/Redis已按运行手册重启，登录页HTTP 200；现有前端单元格渲染检查确认日期字符串原样显示、空值继续显示“—”。
+
+## 2026-11-04 实时页组织行权限
+
+- 用户明确要求页面适配平台行数据权限，按 `PARTY_ORGANIZATION.ID` 配置；公共 `AssessmentOrganizationPermission` 和 `AssessmentOrganizationPermissionMapper.xml` 复用 checkMapper/splicingSql，从当前会话取角色公式。独立方法 `selectYzbytsOrganizationIds`，与其他考核页分开配置。当前用户所有角色均未命中授权公式时返回零行数据（用户2026-11-04确认），不新增本人/部门/下级范围。
+- Controller 显式传页面权限到 Service/DAO；列表、总数、详情一致，分页前过滤。后台收集、Provider、积分卡、考核规则和统一月度 DEPT_ID 权限不变。
+- 权限在锁源数据、计算和认定扣分之前生效；不可见组织/项目不因页面访问写永久标记。
+- 本地编译部署并重启 Tomcat/Redis。新增真实 DM/MyBatis/原生平台公式专项 285 项、浏览器 77 项、正常管理员登录入口 7 项通过；原党委/一特色/党日/共建回归 1614/150/494/141 项和统一月度回归 143+77 项通过。前端 6 文件冲突扫描 0 警告。
+- 专项与浏览器临时数据、方法、规则及授权均回滚/清理，临时 localhost 会话桥及令牌已删除；保留既有月度 MONTH_DEPT_LOCAL 配置和原业务演示数据，未修改正式角色成员关系/密码/授权。角色浏览器用已有账号测试会话，管理员另正常密码登录，不混称角色密码登录。
+- 配置步骤、原生拦截器依赖与旧配置失效排查、测试细节见 `docs/assessment-organization-row-permission.md`；本次 28 应用文件清单 `docs/assessment-organization-deployment-files.txt`。无新表/字段/配置文件或业务迁移，未打内网包或发布。
+
+- 2026-11-04 部署补核：16 个 Java 独立 JDK8 编译生成 23 个 class，与已验收运行版本逐个 SHA256 一致；6 个 Mapper 源/运行副本一致。实际拷贝清单现为 34 个位置（28 源码/页面 + 6 运行 Mapper），须一起编译并保留全部内部类、同步运行 Mapper、重启后按内网真实组织 ID 分配公式。未在内网实机验收，不能记录内网已通过。
+
+- 2026-11-04 内网增量包已生成：`D:\pb-release\内网补丁-考核搜索与组织权限-20261104-101413.zip`；用户确认五页已安装，本次只交付搜索/组织权限。应用文件34个（16 Java+6源码Mapper+6运行Mapper+6前端），六个中文模块文件夹；包目录和ZIP覆盖34/34、缺失0，全部归档条目逐字节一致。包内16源码JDK8编译生成23类，与本地已验收版本SHA256一致。发布提交 `4e87d06b4aca676c28130786791e24b45fd71d00` 已推送 `codex/assessment-organization-permissions-20261104`，远端SHA核实一致。包不带class、环境配置、jar、SQL/测试数据；先按说明复制/编译/重启，再用内网组织ID逐页配置公式。ZIP SHA256 `043596382622da2b83f8424ae802853d0b51a1c3fba89c00e2fed814677f0d01`。尚未确认内网部署完成，未更新内网基线。
+
+- 2026-11-04 用户追问“月度考核呢”后补齐遗漏：使用合并包 `D:\pb-release\内网补丁-五项考核及月度权限-20261104-102415.zip`，替代先前仅五页包。七个中文模块目录共42应用文件：原五页34文件逐字节不变，月度新增8位置（4Java、2源Mapper、2运行Mapper）；合并20Java编译28类通过，交付月度源码/Mapper真实DM原生规则77项通过并回滚，正常管理员月度入口/options/results GET200、61条原成绩保留。目录及ZIP覆盖42/42、缺失0，归档逐字节一致。提交 `af60ade7e0c741b50b4ab2a80dcd329f3bdc82b3` 已推送codex/assessment-all-permissions-20261104并核验远端SHA。月度权限使用PB_ASSESS_RESULT_DEPT.DEPT_ID/MonthlyAssessmentPermissionMapper.xml/selectVisibleResultIds。月度权限交付版从父版本隔离，仅权限增量，不混入本地尚未发布的2026-11团委起点/工会发现修复/原因展示；如内网已有手工月度修改，按包内月度权限专用差异.patch合并保留，不能直接覆盖已有规则。未更改本地工作区业务文件或本地运行规则。无class/环境配置/jar/SQL/临时授权；正式公式在内网按真实组织/部门ID配置。ZIP SHA256 03a9791a790822f948737fe9470b6570f8bf6ea84e8bcf1ba9e20b1c726bc51a。内网尚未验收、部署基线未更新。
+
+## 2026-11-04 未授权用户返回零行（用户明确修正）
+
+- 五项实时考核及统一月度考核：用户全部角色均未命中该页授权公式时不得看到任何行，不再回退为全部可见；本条替代此前“无公式不附加过滤”的行为。未命中也不增加管理员或其他角色的默认放行例外。
+- 仅修改 `AssessmentOrganizationPermission.visibleOrganizationSql()` 和 `MonthlyAssessmentDataPermission.visibleResultSql()` 的 `rules.isEmpty()` 分支，分别返回组织 ID／成绩 RESULT_ID 的 `WHERE 1=0` 子查询。命中授权仍按原公式；后台收集、重算、BSC 接口不受页面授权影响。
+- 本地两类已编译到运行目录，Tomcat/Redis已重启、登录页200；真实 DM/MyBatis/平台公式回归五页300项、月度82项通过，临时数据及授权回滚。日志 `logs/assessment-no-authorization-organization-test.log`、`logs/assessment-no-authorization-monthly-test.log`。
+- 用户自行内网手改这两个 Java 分支，再编译到运行 classes 并重启；XML 和平台规则登记不需改。此次不生成补丁包，不更新已有发布包或内网部署基线。手改代码见 `docs/assessment-organization-row-permission.md` 文末。
+
+## 2026-11-09 总结首次带入活动目标
+
+- 用户要求总结也带入原申报的活动目标。SummaryService.sourceSql增加DYN_D_YZBYTS.D_HDMB的SOURCE_GOAL查询，enrichRow在尚无总结时预填ACTIVITY_GOAL，与主题、背景一致；已有总结读取保存内容（含历史空值），不覆盖。目标可编辑，保留70字上限及原必填规则，无表结构或数据迁移。
+- 新增7项真实DM回归：原申报目标为空、首次带入、列表与Excel一致、保存后不随申报覆盖、可修改、历史空目标不回填。旧代码已复现预填失败；修改后159项DM/Spring回归通过，原业务记录指纹一致，日志logs/yzbyts-summary-goal-test.log。
+- summary已用JDK8编译到运行classes，本地Tomcat/Redis已重启，登录页HTTP200。本轮未做登录后浏览器验收；未打内网包或发布。业务改动仅SummaryService三处，详情页已有ACTIVITY_GOAL绑定，无需修改JSP/JS。
+
+
+## 2026-11-20 四模块内网交付
+
+- 用户要求只打包对应聊天改动：6个源/页面文件及1个运行Mapper，共7文件；按已交付组织权限版af60ade7对照确认，仅纪委排除、已申报支部考核等待交付改动，无总结/共享权限文件/历史结果清理或重算。
+- 交付目标：D:/pb-release/待更新四个模块（公开）.zip，按四个中文模块目录保留相对路径，书记胜任力及其他模块排除。18个业务Java独立JDK8编译生成63类，与本地已验收运行类逐字节一致；6个JS语法及HTTP200内容一致；本轮123项党费规则及35项阅知规则回归通过。现有185项考核、44项党委计划及86项阅知联调证据复核，路由/HTTP方法核对记录随包；内网仍须编译、同步Mapper并重启Tomcat。
+- 本次为交付，未确认内网同步完成，不更新部署基线。发送微信结果见本次交付记录。

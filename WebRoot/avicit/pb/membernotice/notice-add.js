@@ -34,7 +34,7 @@
     $('.notice-entry .date-picker').datepicker({dateFormat: 'yy-mm-dd'});
     function save(start) {
         if (busy) return;
-        if (!$('#notice-entry-user').val() || !memberName) { message('请先选择已关联党员记录的用户'); return; }
+        if (!$('#notice-entry-user').val() || !memberName) { message('请先选择用户'); return; }
         var data = $('#notice-add-form').serialize();
         busy = true; $('#notice-entry-save,#notice-entry-start,#notice-entry-cancel').prop('disabled', true);
         $('#notice-add-form :input').prop('disabled', true); $('#notice-entry-select').attr('aria-disabled', 'true');
