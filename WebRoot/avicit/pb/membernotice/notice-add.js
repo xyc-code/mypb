@@ -19,17 +19,29 @@
         new H5CommonSelect({type: 'userSelect', idFiled: 'notice-entry-user', textFiled: 'notice-entry-name', selectModel: 'single', callBack: function (user) {
             if (lookup) lookup.abort();
             var userId = user.userids;
-            memberName = ''; $('#notice-entry-code,#notice-entry-org').val(''); title(); $('#notice-entry-message').hide();
+            memberName = ''; $('#notice-entry-code').val(''); title(); $('#notice-entry-message').hide();
             lookup = api('member', {userId: userId}, function (r) {
                 if ($('#notice-entry-user').val() !== userId) return;
                 memberName = r.member.NAME;
                 $('#notice-entry-name').val(memberName); $('#notice-entry-code').val(r.member.USER_CODE);
-                $('#notice-entry-org').val(r.member.PARTY_NAME || ''); title();
+                title();
             });
         }});
     }
     $('#notice-entry-name,#notice-entry-select').on('click', selectUser);
     $('#notice-entry-select').on('keydown', function (event) { if (event.keyCode === 13 || event.keyCode === 32) { event.preventDefault(); selectUser(); } });
+    $('#notice-entry-org,#notice-entry-org-select').on('click keydown', function (event) {
+        if (event.type === 'keydown' && event.keyCode !== 13 && event.keyCode !== 32) return;
+        event.preventDefault(); if (busy || savedId) return;
+        layer.open({type: 2, title: '选择接收党组织', area: ['50%', '75%'],
+            content: 'platform/avicit/pb/organize/partyOrganization/partyOrganizationController/toPartyOrganizationParentSelect',
+            btn: ['确定', '取消'], yes: function (index, layero) {
+                if (busy || savedId) return;
+                var selected = layero.find('iframe')[0].contentWindow.getSelectedNode();
+                if (!selected || !selected.id) { layer.msg('请选择接收党组织'); return; }
+                $('#notice-entry-org').val(selected.text || selected.name); layer.close(index);
+            }});
+    });
     $('#notice-entry-type').on('change', title);
     $('.notice-entry .date-picker').datepicker({dateFormat: 'yy-mm-dd'});
     function save(start) {

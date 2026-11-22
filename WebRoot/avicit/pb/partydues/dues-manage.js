@@ -6,13 +6,23 @@
     function escape(value) { return $('<span>').text(value == null ? '' : String(value)).html(); }
     function lock(value) { busy = value; $('#dues-toolbar button,#dues-search :input').prop('disabled', value); }
     function resize() {
-        grid.jqGrid('setGridWidth', $('#dues-list').width());
-        var height = Math.max(240, $(window).height() - $('#dues-list').offset().top - 190);
-        grid.jqGrid('setGridHeight', Math.floor(height / 2));
+        var width = Math.max(0, $('#dues-list').width() - 2), minWidth = 0;
+        $.each(grid.jqGrid('getGridParam', 'colModel'), function (_, column) {
+            if (!column.hidden) minWidth += column.widthOrg || column.width;
+        });
+        grid.jqGrid('setGridWidth', Math.max(width, minWidth), true);
+        if (width < minWidth) grid.jqGrid('setGridWidth', width, false);
         if (members[0].grid) {
-            members.jqGrid('setGridWidth', $('#dues-detail-grid').width());
-            members.jqGrid('setGridHeight', Math.floor(height / 2));
+            members.jqGrid('setGridWidth', Math.max(0, $('#dues-detail-grid').width() - 2));
         }
+        var mainBody = $('#gview_dues-grid .ui-jqgrid-bdiv');
+        var detailBody = $('#gview_dues-members .ui-jqgrid-bdiv');
+        var chromeHeight = $('#dues-list').outerHeight(true) - mainBody.height()
+            + $('#dues-detail').outerHeight(true) - detailBody.height();
+        var height = Math.max(100, Math.floor($(window).height() - $('#dues-list').offset().top - chromeHeight));
+        var mainHeight = Math.floor(height / 2);
+        grid.jqGrid('setGridHeight', mainHeight);
+        if (members[0].grid) members.jqGrid('setGridHeight', height - mainHeight);
     }
     function clearDetails() {
         selected = null;

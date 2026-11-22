@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.dao.DuplicateKeyException;
 import javax.servlet.http.HttpServletRequest;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -23,6 +25,32 @@ public class CompetencyService {
     @Autowired private PlatformTransactionManager transactionManager;
     private String user(HttpServletRequest r){String u=SessionHelper.getLoginSysUserId(r);require(!text(u).isEmpty(),"请先登录");return u;}
     private TransactionTemplate tx(){return new TransactionTemplate(transactionManager);}
+    @SuppressWarnings("unchecked")
+    private BigDecimal[][] readWeights(String data){
+        try{return weights(new ObjectMapper().readValue(data,List.class));}
+        catch(IllegalArgumentException ex){throw ex;}catch(Exception ex){throw new IllegalArgumentException("权重配置格式无效");}
+    }
+    public Model rule(String id){
+        if(VERSION.equals(id))return legacy();
+        List<Map<String,Object>> found=jdbc.queryForList("select ID,RULE_NAME,WEIGHTS,VERSION from DYN_SJ_COMP_RULE where ID=?",id);
+        require(found.size()==1,"批次权重快照不存在");return ruleModel(found.get(0));
+    }
+    private Model ruleModel(Map<String,Object> row){return new Model(text(row.get("ID")),text(row.get("RULE_NAME")),((Number)row.get("VERSION")).longValue(),readWeights(text(row.get("WEIGHTS"))));}
+    public Model currentRule(HttpServletRequest r){
+        user(r);List<Map<String,Object>> rows=jdbc.queryForList("select ID,RULE_NAME,WEIGHTS,VERSION from DYN_SJ_COMP_RULE where VERSION=(select max(VERSION) from DYN_SJ_COMP_RULE)");
+        require(rows.size()==1,"请先执行书记胜任力安装器初始化权重配置");return ruleModel(rows.get(0));
+    }
+    public Model saveRule(Map<String,String> data,HttpServletRequest r){
+        user(r);final String name=text(data.get("name")).isEmpty()?"八维权重配置":text(data.get("name"));require(name.length()<=200,"配置名称最多200字");
+        final BigDecimal[][] values=readWeights(text(data.get("weights")));
+        final String encoded;try{encoded=new ObjectMapper().writeValueAsString(values);}catch(Exception ex){throw new IllegalArgumentException("权重配置格式无效");}
+        try{return tx().execute(status->{
+            Model current=currentRule(r);require(text(current.version).equals(text(data.get("version"))),"权重配置已被其他人修改，请重新打开配置页");
+            String id="EIGHT_"+UUID.randomUUID().toString().replace("-","").substring(0,24);
+            jdbc.update("insert into DYN_SJ_COMP_RULE (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,CREATED_DEPT,RULE_NAME,WEIGHTS) values (?,?,sysdate,?,sysdate,?,?,?,?,?,?)",id,user(r),user(r),SessionHelper.getClientIp(r),current.version+1,SessionHelper.getCurrentOrgIdentity(r),SessionHelper.getCurrentDeptId(r),name,encoded);
+            return new Model(id,name,current.version+1,values);
+        });}catch(DuplicateKeyException ex){throw new IllegalArgumentException("权重配置已被其他人修改，请重新打开配置页");}
+    }
     public List<Map<String,Object>> batches(HttpServletRequest request){user(request);return jdbc.queryForList("select ID,BATCH_NAME,EVAL_YEAR,to_char(EVAL_DATE,'YYYY-MM-DD') EVAL_DATE,VERSION,RULE_VERSION from DYN_SJ_COMP_BATCH order by EVAL_DATE desc,CREATION_DATE desc,ID");}
     public Map<String,Object> batch(String id,HttpServletRequest request){user(request);List<Map<String,Object>> rows=jdbc.queryForList("select ID,BATCH_NAME,EVAL_YEAR,to_char(EVAL_DATE,'YYYY-MM-DD') EVAL_DATE,VERSION,RULE_VERSION from DYN_SJ_COMP_BATCH where ID=?",id);require(rows.size()==1,"测评批次不存在");return rows.get(0);}
     public Map<String,Object> saveBatch(final Map<String,String> data,final HttpServletRequest request){
@@ -34,7 +62,7 @@ public class CompetencyService {
             String saved=id;
             if(id.isEmpty()){
                 saved=UUID.randomUUID().toString();
-                jdbc.update("insert into DYN_SJ_COMP_BATCH (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,CREATED_DEPT,BATCH_NAME,EVAL_YEAR,EVAL_DATE,RULE_VERSION) values (?,?,sysdate,?,sysdate,?,0,?,?,?,?,?,?)",saved,user(request),user(request),SessionHelper.getClientIp(request),SessionHelper.getCurrentOrgIdentity(request),SessionHelper.getCurrentDeptId(request),name,year,date,VERSION);
+                jdbc.update("insert into DYN_SJ_COMP_BATCH (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,CREATED_DEPT,BATCH_NAME,EVAL_YEAR,EVAL_DATE,RULE_VERSION) values (?,?,sysdate,?,sysdate,?,0,?,?,?,?,?,?)",saved,user(request),user(request),SessionHelper.getClientIp(request),SessionHelper.getCurrentOrgIdentity(request),SessionHelper.getCurrentDeptId(request),name,year,date,currentRule(request).id);
                 refreshInternal(saved,request);
             }else{
                 int n=jdbc.update("update DYN_SJ_COMP_BATCH set BATCH_NAME=?,EVAL_YEAR=?,EVAL_DATE=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?,VERSION=VERSION+1 where ID=? and VERSION=?",name,year,date,user(request),SessionHelper.getClientIp(request),id,version(data.get("version")));
@@ -46,33 +74,52 @@ public class CompetencyService {
     public int refresh(String batchId,HttpServletRequest request){batch(batchId,request);return tx().execute(status->refreshInternal(batchId,request));}
     private int refreshInternal(String batchId,HttpServletRequest r){
         jdbc.queryForObject("select ID from DYN_SJ_COMP_BATCH where ID=? for update",String.class,batchId);
+        String ruleVersion=text(batch(batchId,r).get("RULE_VERSION"));
         String scope=permission.parties(r);
         List<Map<String,Object>> roster=jdbc.queryForList("select distinct m.USER_ID,m.PARTY_ID,u.LOGIN_NAME EMPLOYEE_CODE,u.NAME MEMBER_NAME,o.PARTY_NAME,p.LOOKUP_NAME POST_NAME from PARTY_ORGAN_MEMBER m join SYS_USER u on u.ID=m.USER_ID join PARTY_ORGANIZATION o on o.ID=m.PARTY_ID join SYS_LOOKUP_V p on p.LOOKUP_CODE=m.USER_POST and p.LOOKUP_TYPE='PARTY_POST' and p.SYS_APPLICATION_ID='1' where nvl(m.VALID_FLAG,'1')='1' and p.LOOKUP_NAME in ('党支部书记','支部书记','党委书记','党总支书记','党总支部书记','总支书记','书记') and m.PARTY_ID in ("+scope+") order by o.PARTY_NAME,u.NAME,m.USER_ID");
         int added=0;
         for(Map<String,Object> row:roster){
-            int n=jdbc.update("insert into DYN_SJ_COMP_SCORE (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,CREATED_DEPT,BATCH_ID,USER_ID,PARTY_ID,EMPLOYEE_CODE,MEMBER_NAME,PARTY_NAME,POST_NAME,RULE_VERSION) select ?,?,sysdate,?,sysdate,?,0,?,?,?,?,?,?,?,?,?,? from dual where not exists (select 1 from DYN_SJ_COMP_SCORE where BATCH_ID=? and USER_ID=? and PARTY_ID=?)",UUID.randomUUID().toString(),user(r),user(r),SessionHelper.getClientIp(r),SessionHelper.getCurrentOrgIdentity(r),SessionHelper.getCurrentDeptId(r),batchId,row.get("USER_ID"),row.get("PARTY_ID"),row.get("EMPLOYEE_CODE"),row.get("MEMBER_NAME"),row.get("PARTY_NAME"),row.get("POST_NAME"),VERSION,batchId,row.get("USER_ID"),row.get("PARTY_ID"));
+            int n=jdbc.update("insert into DYN_SJ_COMP_SCORE (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,CREATED_DEPT,BATCH_ID,USER_ID,PARTY_ID,EMPLOYEE_CODE,MEMBER_NAME,PARTY_NAME,POST_NAME,RULE_VERSION) select ?,?,sysdate,?,sysdate,?,0,?,?,?,?,?,?,?,?,?,? from dual where not exists (select 1 from DYN_SJ_COMP_SCORE where BATCH_ID=? and USER_ID=? and PARTY_ID=?)",UUID.randomUUID().toString(),user(r),user(r),SessionHelper.getClientIp(r),SessionHelper.getCurrentOrgIdentity(r),SessionHelper.getCurrentDeptId(r),batchId,row.get("USER_ID"),row.get("PARTY_ID"),row.get("EMPLOYEE_CODE"),row.get("MEMBER_NAME"),row.get("PARTY_NAME"),row.get("POST_NAME"),ruleVersion,batchId,row.get("USER_ID"),row.get("PARTY_ID"));
             added+=n;
         }
         return added;
     }
     public List<Map<String,Object>> rows(String batchId,HttpServletRequest r){
-        batch(batchId,r);List<Map<String,Object>> rows=jdbc.queryForList("select * from DYN_SJ_COMP_SCORE where BATCH_ID=? and PARTY_ID in ("+permission.parties(r)+") order by CREATION_DATE,PARTY_NAME,MEMBER_NAME,ID",batchId);
-        for(Map<String,Object> row:rows)result(row);return rows;
+        return rows(batchId,r,false);
+    }
+    private List<Map<String,Object>> rows(String batchId,HttpServletRequest r,boolean overview){
+        Model model=rule(text(batch(batchId,r).get("RULE_VERSION")));List<Map<String,Object>> rows=jdbc.queryForList("select * from DYN_SJ_COMP_SCORE where BATCH_ID=? and PARTY_ID in ("+permission.parties(r)+") order by CREATION_DATE,PARTY_NAME,MEMBER_NAME,ID",batchId);
+        for(Map<String,Object> row:rows)result(row,model,overview);return rows;
     }
     public Map<String,Object> overview(String batchId,HttpServletRequest r){
-        List<Map<String,Object>> rows=rows(batchId,r);Map<String,Object> out=summary(rows);List<Map<String,Object>> people=new ArrayList<Map<String,Object>>();
-        for(Map<String,Object> row:rows){Map<String,Object> p=new LinkedHashMap<String,Object>();for(String key:new String[]{"ID","MEMBER_NAME","PARTY_NAME","complete"})p.put(key,row.get(key));people.add(p);}out.put("peopleOptions",people);return out;
+        List<Map<String,Object>> rows=rows(batchId,r,true);Map<String,Object> out=summary(rows,rule(text(batch(batchId,r).get("RULE_VERSION"))));List<Map<String,Object>> people=new ArrayList<Map<String,Object>>();
+        int reportCompleted=0;
+        for(Map<String,Object> row:rows){
+            Map<String,Object> person=new LinkedHashMap<String,Object>();
+            for(String key:new String[]{"ID","MEMBER_NAME","PARTY_NAME"})person.put(key,row.get(key));
+            boolean complete=Arrays.stream(FIELDS).allMatch(field->row.get(field)!=null);
+            person.put("complete",complete);
+            if(complete)reportCompleted++;
+            people.add(person);
+        }
+        out.put("peopleOptions",people);out.put("reportCompleted",reportCompleted);return out;
     }
-    public Map<String,Object> list(String batchId,String keyword,String level,int page,int size,HttpServletRequest r){
+    public Map<String,Object> list(String batchId,String keyword,String level,int page,int size,HttpServletRequest r,boolean overview){
         List<Map<String,Object>> found=new ArrayList<Map<String,Object>>();
-        for(Map<String,Object> row:rows(batchId,r))if((text(keyword).isEmpty()||(text(row.get("MEMBER_NAME"))+" "+text(row.get("PARTY_NAME"))+" "+text(row.get("EMPLOYEE_CODE"))).contains(keyword.trim()))&&(text(level).isEmpty()||level.equals(row.get("level"))))found.add(row);
+        for(Map<String,Object> row:rows(batchId,r,overview))if((text(keyword).isEmpty()||(text(row.get("MEMBER_NAME"))+" "+text(row.get("PARTY_NAME"))+" "+text(row.get("EMPLOYEE_CODE"))).contains(keyword.trim()))&&(text(level).isEmpty()||level.equals(row.get("level"))))found.add(row);
         int length=Math.max(1,Math.min(100,size)),current=Math.max(1,page),start=(int)Math.min(found.size(),((long)current-1)*length);
         Map<String,Object> out=new LinkedHashMap<String,Object>();out.put("rows",new ArrayList<Map<String,Object>>(found.subList(start,Math.min(found.size(),start+length))));out.put("total",found.size());out.put("page",current);out.put("size",length);return out;
     }
     public Map<String,Object> detail(String id,HttpServletRequest r){
-        List<Map<String,Object>> rows=jdbc.queryForList("select * from DYN_SJ_COMP_SCORE where ID=? and PARTY_ID in ("+permission.parties(r)+")",id);require(rows.size()==1,"记录不存在或不在当前数据范围内");return result(rows.get(0));
+        List<Map<String,Object>> rows=jdbc.queryForList("select * from DYN_SJ_COMP_SCORE where ID=? and PARTY_ID in ("+permission.parties(r)+")",id);require(rows.size()==1,"记录不存在或不在当前数据范围内");Map<String,Object> row=rows.get(0);return result(row,rule(text(batch(text(row.get("BATCH_ID")),r).get("RULE_VERSION"))));
     }
     private long version(Object value){try{return Long.parseLong(text(value));}catch(Exception ex){throw new IllegalArgumentException("版本信息缺失，请刷新后重试");}}
+    public int deleteScore(String batchId,String id,String recordVersion,HttpServletRequest r){
+        batch(batchId,r);
+        int deleted=jdbc.update("delete from DYN_SJ_COMP_SCORE where ID=? and BATCH_ID=? and VERSION=? and PARTY_ID in ("+permission.parties(r)+")",id,batchId,version(recordVersion));
+        require(deleted==1,"记录已变更或不在当前数据范围内，请刷新后重试");
+        return deleted;
+    }
     public int save(String batchId,List<Map<String,Object>> changes,HttpServletRequest r){
         batch(batchId,r);require(changes!=null&&!changes.isEmpty(),"没有需要保存的修改");
         return tx().execute(status->{Set<String> ids=new HashSet<String>();for(Map<String,Object> change:changes){String id=text(change.get("id"));require(ids.add(id),"保存数据包含重复记录");update(batchId,id,change,r);}return changes.size();});

@@ -5,8 +5,14 @@
 <base href="<%=ViewUtil.getRequestPath(request)%>"><title>党费计算</title>
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-css.jsp"><jsp:param name="importlibs" value="common,table,form"/></jsp:include>
 <style>
-#dues-detail-grid { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
-#dues-detail-grid .ui-jqgrid-bdiv { overflow-x: auto; }
+#dues-list, #dues-detail-grid { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+#dues-list .ui-jqgrid-bdiv, #dues-detail-grid .ui-jqgrid-bdiv { overflow-x: auto; }
+#dues-list .ui-jqgrid-bdiv::-webkit-scrollbar:horizontal,
+#dues-detail-grid .ui-jqgrid-bdiv::-webkit-scrollbar:horizontal { height: 14px; }
+#dues-list .ui-jqgrid-bdiv::-webkit-scrollbar-track:horizontal,
+#dues-detail-grid .ui-jqgrid-bdiv::-webkit-scrollbar-track:horizontal { background: #e8edf2; }
+#dues-list .ui-jqgrid-bdiv::-webkit-scrollbar-thumb:horizontal,
+#dues-detail-grid .ui-jqgrid-bdiv::-webkit-scrollbar-thumb:horizontal { background: #667789; border-radius: 7px; }
 .dues-query-dialog #dues-search, .dues-export-dialog #dues-export-form { padding: 12px 18px; }
 .dues-query-dialog .form_commonTable, .dues-export-dialog .form_commonTable { width: 100%; table-layout: fixed; }
 .dues-query-dialog .form_commonTable th, .dues-export-dialog .form_commonTable th { width: 64px; padding: 6px 10px 6px 0; }
@@ -29,5 +35,5 @@
 <div id="dues-detail" class="panel panel-default"><div id="dues-detail-title" class="panel-heading">人员明细（请选择上方记录）</div><div id="dues-detail-grid"><table id="dues-members"></table></div></div>
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-js.jsp"><jsp:param name="importlibs" value="common,table,form"/></jsp:include>
 <script src="avicit/platform6/bpmreform/bpmcommon/flowUtils.js"></script>
-<script src="avicit/pb/partydues/dues-manage.js?v=20261117-8"></script>
+<script src="avicit/pb/partydues/dues-manage.js?v=20261120-3"></script>
 </body></html>
