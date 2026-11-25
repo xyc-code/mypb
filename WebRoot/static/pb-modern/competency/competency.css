@@ -142,6 +142,9 @@
 .pb-competency .segmented button { padding:4px 11px; font-size:11px; color:#8b98a6; border-radius:3px; }
 .pb-competency .segmented button.active { background:white; color:var(--blue); box-shadow:0 2px 5px #3478f617; font-weight:600; }
 .pb-competency .radar-wrap { padding:0 15px; }
+.pb-competency .team-chart-card,.pb-competency .personal-chart-card { display:flex; flex-direction:column; }
+.pb-competency .team-chart-card .radar-wrap,.pb-competency .personal-chart-card .radar-wrap { flex:1 0 auto; display:grid; align-items:center; }
+@media(max-width:700px) { .pb-competency .team-chart-card .segmented button { padding-inline:7px; white-space:nowrap; } }
 .pb-competency .radar { width:100%; height:auto; max-height:342px; display:block; overflow:visible; }
 .pb-competency .radar text { font-family:"Microsoft YaHei",sans-serif; font-size:13px; fill:#586e8b; }
 .pb-competency .chart-legend { display:flex; justify-content:center; flex-wrap:wrap; gap:20px; font-size:10px; color:#8996a4; margin-top:-2px; }
@@ -166,7 +169,7 @@
 .pb-competency .distribution-title small { color:#8a98a7; font-size:10px; }
 .pb-competency .distribution-bar { display:flex; height:9px; gap:3px; overflow:hidden; border-radius:3px; }
 .pb-competency .distribution-bar span { min-width:0; }
-.pb-competency .distribution-labels { display:flex; justify-content:space-between; gap:8px; font-size:10px; color:#81909f; margin-top:11px; }
+.pb-competency .distribution-labels { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:10px; color:#81909f; margin-top:11px; }
 .pb-competency .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--green); margin-right:5px; }
 .pb-competency .table-toolbar { padding:18px 22px; display:flex; align-items:center; justify-content:space-between; gap:15px; }
 .pb-competency .table-title { display:flex; align-items:center; gap:10px; }
@@ -218,6 +221,8 @@
 .pb-competency .focus-card p { color:#9b886e; font-size:11px; margin-top:6px; line-height:1.9; }
 .pb-competency .focus-card strong { font-size:13px; font-weight:500; color:#9b793e; }
 .pb-competency .recommendations { padding:22px; display:grid; grid-template-columns:repeat(3,1fr); gap:25px; }
+.pb-competency .profile-recommendation-section { border-top:1px solid var(--line); }
+.pb-competency .personal-chart-card .recommendations { grid-template-columns:1fr; gap:14px; }
 .pb-competency .recommendation { display:flex; align-items:flex-start; gap:12px; }
 .pb-competency .step-no { font:22px Bahnschrift,sans-serif; color:#6b9cf0; line-height:1.3; }
 .pb-competency .recommendation h3 { font-size:12px; margin-bottom:7px; font-weight:500; }
