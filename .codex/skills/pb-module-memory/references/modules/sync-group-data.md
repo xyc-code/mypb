@@ -222,6 +222,12 @@
 
 ## Intranet Patch Handoff (2026-09-08)
 
+## Editable Member Unique ID (2026-09-14)
+
+- `GroupDataSyncManage.jsp` now allows editing `DY_PARTY_MEMBER_UNIQUE_ID` at the user's request. Other readonly conditions remain intact. This JSP-only change requires a page reload, without Java compilation.
+
+## Intranet Patch Details (2026-09-08)
+
 - Patch output: `D:\pb-release\内网补丁-集团数据同步-Excel日期导入与错误日志-20260908-100958` and the same-name ZIP archive.
 - Deployment scope is one runtime source file: `src/avicit/pb/groupsync/service/GroupFormalDataSyncService.java`. There are no JSP, controller route, SQL, menu, role, or configuration changes in this patch.
 - The intranet baseline manifest is not available locally. This is therefore an incremental patch on the confirmed assumption that the existing group-data-sync module is already deployed in the intranet environment.

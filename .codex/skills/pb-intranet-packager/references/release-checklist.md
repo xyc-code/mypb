@@ -14,6 +14,12 @@ Use this checklist when preparing changes from the external PB test copy for the
 
 ## Package By Evidence, Not Memory
 
+### Pending Delivery Explicitly Requested By The User
+
+- **已完成，后续不重复携带**：2026-11-06要求的月度考核部门完整性一次性交付，已随 `D:/pb-release/内网补丁-举手报告评奖导出及月度部门完整性-20261109-113742.zip` 于2026-11-09交付，用户当次再次确认附带。本提醒结束；是否内网部署仍待用户确认，未更新部署基线。详见 `../../pb-module-memory/references/modules/monthly-assessment.md` 的“2026-11-06 部门关联快照必须完整”。
+- 本次已交付核心为 MonthlyAssessmentResult.java、MonthlyAssessmentWriter.java、monthly_assessment_department_required_patch.sql，附约束预检、编译重启和按需重收说明；未带旧快照迁移工具，未删除历史数据，未重带既有建表SQL、class、测试或环境配置。
+- 此条是一次性待打包提醒，不是部署基线；该次包交付后即结束提醒，用户确认内网同步完成后才更新部署基线，两者分开记录。
+
 Always generate a manifest. Do not manually guess changed files.
 
 First generate a candidate list from Git:

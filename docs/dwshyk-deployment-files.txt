@@ -1,0 +1,11 @@
+src/avicit/pb/dwshyk/controller/DwshykAssessmentController.java
+src/avicit/pb/dwshyk/dao/DwshykAssessmentDAO.java
+src/avicit/pb/dwshyk/dao/DwshykAssessmentMapper.xml
+src/avicit/pb/dwshyk/dto/DwshykAssessmentDTO.java
+src/avicit/pb/dwshyk/service/DwshykAssessmentCalculator.java
+src/avicit/pb/dwshyk/service/DwshykAssessmentService.java
+src/avicit/pb/assessment/provider/DwshykMonthlyAssessmentProvider.java
+WebRoot/WEB-INF/classes/avicit/pb/dwshyk/dao/DwshykAssessmentMapper.xml
+WebRoot/avicit/pb/dwshyk/DwshykAssessmentManage.jsp
+WebRoot/static/pb-modern/dwshyk/dwshyk-assessment.js
+WebRoot/static/pb-modern/dwshyk/dwshyk-assessment.css

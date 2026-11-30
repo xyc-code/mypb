@@ -10,6 +10,9 @@ Use this project-local skill only for the PB project. It creates an intranet del
 ## User Preferences
 
 - Before every intranet deployment package, first commit and push the deployment-related changes to Git.
+- Only the first intranet package for a new module is a full installation package. Every later package for that module is a patch package by default.
+- Build a patch from the last commit or baseline confirmed as deployed to the intranet. If the deployed baseline or whether this is the first deployment is unclear, ask before deciding the package scope.
+- A patch contains the runtime files actually changed since that deployed baseline, plus only the callers/interfaces/Mapper files required by a changed contract. Do not add unchanged full-module dependencies, base DDL, or historical SQL patches merely for completeness.
 - Package only the files involved in the requested module(s). Do not package unrelated dirty worktree changes just because they exist.
 - Do not package `.class` files. Deliver Java changes as `src` files for the intranet test environment to compile.
 - When packaging multiple modules, split files by module folder and use Chinese folder names, for example `党委计划3.0`, `Excel多子表导出`, and `门户待办推送`.
@@ -18,10 +21,10 @@ Use this project-local skill only for the PB project. It creates an intranet del
 ## Workflow
 
 1. Read `references/release-checklist.md`.
-2. Confirm the requested module scope and list the exact involved files.
+2. Confirm the requested module scope and whether each module is being deployed for the first time. For later deployments, identify the last intranet-deployed commit or baseline.
 3. Commit and push the deployment-related changes to Git before packaging. If unrelated dirty files exist, leave them out and mention them.
-4. Generate the first candidate list from Git, not memory. Use `git diff --name-only` for uncommitted work or `git diff --name-only <base> <head>` for committed deployment work, then filter it to the requested module scope.
-5. Build an impact-closure list before copying files. For Java/XML changes, trace from Controller -> Service -> DAO interface -> Mapper XML -> runtime Mapper XML and include every changed signature, caller, mapper, and SQL file in that chain.
+4. Generate the first candidate list from Git, not memory. For a patch, use `git diff --name-only <last-intranet-deployed-base> <head>` and filter it to the requested module scope. Do not substitute the remote branch head unless it is also the confirmed intranet baseline.
+5. Build an impact-closure list before copying files. For Java/XML changes, trace from Controller -> Service -> DAO interface -> Mapper XML -> runtime Mapper XML and include files required by an actual changed signature, caller contract, mapper parameter, or SQL migration. Unchanged files in the wider module closure do not belong in a patch.
 6. Generate a focused package for only the requested module(s). Use `scripts/create-pb-release.ps1` only when its output can be limited to the requested scope; otherwise create a focused package manually.
 7. Run `scripts/check-package-coverage.ps1` against the release package and the candidate/impact-closure list. Missing required files are blocking; do not finish or hand off the package while any expected file is absent.
 8. Review the generated package under `D:\pb-release\<timestamp>\` and compare it against the impact-closure list. Do not finish if a required file is absent.
@@ -67,6 +70,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\.codex\skills\pb-intranet-
 - Commit and push to Git before packaging for intranet deployment.
 - Treat Git diff as the first source of truth for package candidates. Do not rely only on module memory, conversation memory, or a hand-written list.
 - Keep package scope narrow: only include files for the requested module(s), even when the worktree contains other changed or staged files.
+- Except for a new module's first deployment, reject a full-module package when a smaller patch from the confirmed intranet baseline is sufficient.
+- Do not include unchanged base-table SQL or earlier migration patches in a later patch. Include only new or modified migrations required after the confirmed intranet baseline.
 - Never package `.class` files by default.
 - Package changed Java/XML source files under `src\...` instead of runtime classes.
 - If a Java method signature changes, package all source files that declare or call that signature, not only the file with business logic. Example: if `PortalTaskService` calls `PortalTaskDao.searchPortalTaskByPage(...)` with a new parameter, include `PortalTaskDao.java` as well as the service and mapper XML.

@@ -4,8 +4,18 @@
 
 - Module name: 团委三会一课考核
 - Status: local-verified
-- Last updated: 2026-09-17
+- Last updated: 2026-11-02
 - 用户已同意建立模块记忆，规则见 `docs/twshyk-assessment.md`。
+
+## 2026-11-02 重新考核页面
+
+- 用户确认从2026-11-01重新考核，之前考核结果不展示，授权同步本地页面修改。
+- 已修改TwshykAssessmentService.years：排除2027之前的考核年度，补入当前考核年度（最低2027），仍保留实际会议中的后续年份；现有validateYear同步阻止旧年度列表及明细请求。
+- 已修改TwshykAssessmentController.years：11—12月默认下一年，1—10月默认当年。现在默认2027，对应2026-11-01至2027-10-31。
+- 不改计算器、Mapper、前端或会议数据。两个源文件编译通过；temp/twshyk-restart-check/TwshykRestartCheck.java的13项DAO替身检查通过，不写数据库。
+- 已按本地运行技能重启Tomcat及Redis，登录页返回HTTP 200；Java源文件git diff --check通过。未执行浏览器登录及页面交互验收。
+- 文档原有“仅会议实际年份”“无会议空状态”及2026年度可查行为已被本节覆盖。旧TwshykAssessmentTest.java仍依赖2026年度，本次未运行该历史集成测试。
+- 用户随后明确授权统一月度收集同步本地修改，已完成Service分派起点及Mapper列表/BSC过滤，专项143项检查通过，详见monthly-assessment.md。自然月起点为2026年11月，不能误用页面考核年度2027；既有结果数据保留。
 
 ## Business
 
@@ -72,6 +82,7 @@
 - 本次未发布；内网两表已有，无生产DDL。
 - 交付按最新打包规范仅含5个Java源码、源码及运行目录Mapper XML、JSP/JS/CSS，共10个部署文件；不打包.class，内网使用JDK8编译后重启Tomcat。测试SQL/脚本不在内网执行。
 - 2026-09-18首次安装包范围仅本考核模块，既有会议填报和数据库表不变；需配置页面菜单及角色权限。打包前提交推送本模块源码，其他工作区修改不纳入。
+- 本次提交4e0fbcb，GitHub连接超时无法推送，用户明确同意跳过推送，以该本地提交打包。目录D:/pb-release/团委三会一课-20260918-082730；仅10个部署文件及说明/清单，不含.class和测试SQL。未确认内网部署完成，不更新部署基线。
 - 内网日期按服务器日期，不在生产接口开放测试日期。
 
 ## Next Time
@@ -82,3 +93,47 @@
 
 - 先读本文和操作文档，按需运行build/seed/test。
 - 不将党组织三会一课的频次规则套用到本模块。
+
+## 统一月度结果接入（2026-10-08）
+
+- 新增独立统一考核模块，记忆见 [monthly-assessment.md](monthly-assessment.md)，操作和接口说明见 `docs/monthly-assessment.md`。
+- 团委首期只输出指定自然月的支部委员会成绩，缺会保存 `ADJUSTMENT=-0.2`、达标保存 `0`，同时保存逐条扣分原因；季度年度不收集。
+- 原实时页面继续按既有考核年度计算；本记忆前文“无定时任务、无结果落库”描述的是该页面原有实时机制。新增统一收集由独立 Provider、结果表、Quartz 任务负责，不能把年度累计字段当单月成绩。
+- 部门关联来自团组织 `ATTRIBUTE_02`（部门 ID 列表）和 `ATTRIBUTE_01`（同序名称列表）；标准英文分号分隔、兼容旧英文逗号，名称空槽保留，不因缺名称拒绝入库。无部门正常入库，历史重算的归属规则见统一模块记忆。
+- 本轮本地验收完成：统一模块真实 DM/Spring 198 项、旧团委回归 213 项、HTTP/平台 51 项通过；平台任务已配置，详细执行历史、触发时区及日志在统一模块记忆集中记录。本期未发布内网。
+
+## 联合团支部多部门接入（2026-10-09）
+
+- 用户确认联合团支部每个关联部门均取完整扣分，不分摊。一组织/月/模块只计算保存一份成绩，统一模块用 `PB_ASSESS_RESULT_DEPT` 保存完整部门组，任一部门精确查询均返回该成绩。
+- 历史首次非空部门整组冻结，首次空组可补齐；旧结果迁移只读取主结果已保存归属，不能用当前团组织关联替换历史。成绩页显示完整部门组，详情说明不分摊，原团委实时页面及评分口径不变。
+- 团组织现有维护页已经支持多选，无需改造。最短格式证据：`WebRoot/avicit/platform6/h5component/common/deptselect.jsp` 的 `getDeptList()` 按同一循环生成分号 ID/名称，初始化兼容逗号。
+- 迁移、接口契约及最新验收集中维护于 [monthly-assessment.md](monthly-assessment.md)；本次未发布内网。
+
+## 2026-10-09 部署前复核
+
+- 修复Controller缺失/非法/溢出参数返回HTML的问题，统一HTTP400 JSON，新增9项参数检查；真实回归222项通过。
+- 全模块31源码干净编译、部署重启和四业务HTTP757项通过，团委7行逐条明细/分数核对；规则未改。交付说明纠正为源码与Mapper，内网编译，不打包class。
+- 全部证据及未决环境事项见`docs/assessment-deployment-check-20261009.md`。
+
+## 2026-11-04 实时页组织行权限与名称搜索
+
+- 用户明确要求页面适配平台行数据权限，按 `LEAGUE_ORGANIZATION.ID` 配置；公共 `AssessmentOrganizationPermission` 和 `AssessmentOrganizationPermissionMapper.xml` 复用 checkMapper/splicingSql，从当前会话取角色公式。独立方法 `selectTwshykOrganizationIds`，与其他考核页分开配置。当前用户所有角色均未命中授权公式时返回零行数据（用户2026-11-04确认），不新增本人/部门/下级范围。
+- Controller 显式传页面权限到 Service/DAO；列表、总数、详情一致，分页前过滤。后台收集、Provider、积分卡、考核规则和统一月度 DEPT_ID 权限不变。
+- 年份旁新增组织名称搜索（GET list.leagueName），包含匹配、trim、空值全部、%/_/反斜杠字面匹配，按钮/回车回第一页，翻页保留已提交条件。局部 JSP/JS/CSS 版本 20261104a，无新框架/CDN、无公共资源修改。
+- 本地编译部署并重启 Tomcat/Redis。新增真实 DM/MyBatis/原生平台公式专项 285 项、浏览器 77 项、正常管理员登录入口 7 项通过；原党委/一特色/党日/共建回归 1614/150/494/141 项和统一月度回归 143+77 项通过。前端 6 文件冲突扫描 0 警告。
+- 专项与浏览器临时数据、方法、规则及授权均回滚/清理，临时 localhost 会话桥及令牌已删除；保留既有月度 MONTH_DEPT_LOCAL 配置和原业务演示数据，未修改正式角色成员关系/密码/授权。角色浏览器用已有账号测试会话，管理员另正常密码登录，不混称角色密码登录。
+- 配置步骤、原生拦截器依赖与旧配置失效排查、测试细节见 `docs/assessment-organization-row-permission.md`；本次 28 应用文件清单 `docs/assessment-organization-deployment-files.txt`。无新表/字段/配置文件或业务迁移，未打内网包或发布。
+- 旧 TwshykAssessmentTest 整套仍用 2025/2026 页面年度，与此前已定最早 2027 规则不符；本次仅修正新增参数导致的调用签名并编译，不宣称旧整套通过。新专项覆盖 2027/2028 搜索和权限，不更改年度业务。
+
+- 2026-11-04 部署补核：16 个 Java 独立 JDK8 编译生成 23 个 class，与已验收运行版本逐个 SHA256 一致；6 个 Mapper 源/运行副本一致。实际拷贝清单现为 34 个位置（28 源码/页面 + 6 运行 Mapper），须一起编译并保留全部内部类、同步运行 Mapper、重启后按内网真实组织 ID 分配公式。未在内网实机验收，不能记录内网已通过。
+
+- 2026-11-04 内网增量包已生成：`D:\pb-release\内网补丁-考核搜索与组织权限-20261104-101413.zip`；用户确认五页已安装，本次只交付搜索/组织权限。应用文件34个（16 Java+6源码Mapper+6运行Mapper+6前端），六个中文模块文件夹；包目录和ZIP覆盖34/34、缺失0，全部归档条目逐字节一致。包内16源码JDK8编译生成23类，与本地已验收版本SHA256一致。发布提交 `4e87d06b4aca676c28130786791e24b45fd71d00` 已推送 `codex/assessment-organization-permissions-20261104`，远端SHA核实一致。包不带class、环境配置、jar、SQL/测试数据；先按说明复制/编译/重启，再用内网组织ID逐页配置公式。ZIP SHA256 `043596382622da2b83f8424ae802853d0b51a1c3fba89c00e2fed814677f0d01`。尚未确认内网部署完成，未更新内网基线。
+
+- 2026-11-04 用户追问“月度考核呢”后补齐遗漏：使用合并包 `D:\pb-release\内网补丁-五项考核及月度权限-20261104-102415.zip`，替代先前仅五页包。七个中文模块目录共42应用文件：原五页34文件逐字节不变，月度新增8位置（4Java、2源Mapper、2运行Mapper）；合并20Java编译28类通过，交付月度源码/Mapper真实DM原生规则77项通过并回滚，正常管理员月度入口/options/results GET200、61条原成绩保留。目录及ZIP覆盖42/42、缺失0，归档逐字节一致。提交 `af60ade7e0c741b50b4ab2a80dcd329f3bdc82b3` 已推送codex/assessment-all-permissions-20261104并核验远端SHA。月度权限使用PB_ASSESS_RESULT_DEPT.DEPT_ID/MonthlyAssessmentPermissionMapper.xml/selectVisibleResultIds。月度权限交付版从父版本隔离，仅权限增量，不混入本地尚未发布的2026-11团委起点/工会发现修复/原因展示；如内网已有手工月度修改，按包内月度权限专用差异.patch合并保留，不能直接覆盖已有规则。未更改本地工作区业务文件或本地运行规则。无class/环境配置/jar/SQL/临时授权；正式公式在内网按真实组织/部门ID配置。ZIP SHA256 03a9791a790822f948737fe9470b6570f8bf6ea84e8bcf1ba9e20b1c726bc51a。内网尚未验收、部署基线未更新。
+
+## 2026-11-04 未授权用户返回零行（用户明确修正）
+
+- 五项实时考核及统一月度考核：用户全部角色均未命中该页授权公式时不得看到任何行，不再回退为全部可见；本条替代此前“无公式不附加过滤”的行为。未命中也不增加管理员或其他角色的默认放行例外。
+- 仅修改 `AssessmentOrganizationPermission.visibleOrganizationSql()` 和 `MonthlyAssessmentDataPermission.visibleResultSql()` 的 `rules.isEmpty()` 分支，分别返回组织 ID／成绩 RESULT_ID 的 `WHERE 1=0` 子查询。命中授权仍按原公式；后台收集、重算、BSC 接口不受页面授权影响。
+- 本地两类已编译到运行目录，Tomcat/Redis已重启、登录页200；真实 DM/MyBatis/平台公式回归五页300项、月度82项通过，临时数据及授权回滚。日志 `logs/assessment-no-authorization-organization-test.log`、`logs/assessment-no-authorization-monthly-test.log`。
+- 用户自行内网手改这两个 Java 分支，再编译到运行 classes 并重启；XML 和平台规则登记不需改。此次不生成补丁包，不更新已有发布包或内网部署基线。手改代码见 `docs/assessment-organization-row-permission.md` 文末。

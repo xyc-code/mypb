@@ -151,7 +151,7 @@
 - Added `api/task/directDispatchRoot`; it saves/updates the root draft then dispatches through the existing 3.0 child-dispatch validation.
 - Added SQL files: `db/dw_work_plan_3_patch_20260630.sql` and `db/dw_work_plan_3_import_person_tree.sql`.
 - Local DB patch was executed on 2026-06-30. Old personnel tree was copied once into 3.0 with `CREATED_BY='DW_PLAN3_IMPORT'`; the old tables are not used after the import.
-- Verification on 2026-06-30: JS syntax OK, PB frontend guardrail scan 0 warnings, PB audit field check passed, JDK 8 compile passed, `scripts/verify-dwworkplan3.ps1` passed, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK`, temporary direct-dispatch verifier returned `DWWORKPLAN3_DIRECT_DISPATCH_OK`, Tomcat restarted, 3.0 entry returned 302 login intercept, 3.0 CSS/JS/ECharts returned 200, Spring mapped `api/task/directDispatchRoot`.
+- Verification on 2026-06-30: JS syntax OK, PB frontend guardrail scan 0 warnings, PB audit field check passed, JDK 8 compile passed, `scripts/verify-dwworkplan3.ps1` passed, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK`, temporary direct-dispatch verifier returned `DWWORKPLAN3_DIRECT_DISPATCH_OK`, Tomcat restarted, 3.0 entry returned 302 login intercept, 3.0 CSS/JS/ECharts returned 200, Spring mapped `api/task/directDispatchRoot`.
 ## 2026-06-30 Detail Fixes
 
 - Applied user-requested detail fixes for 党委计划 3.0 only; old `avicit/pb/dwworkplan` runtime code and old `DYN_DW_PLAN_*` data remain untouched.
@@ -161,7 +161,7 @@
 - New-task button is visible only on the work-plan tab and only for `PARTY_SENDER`.
 - Task delete now returns a friendly missing-data message when the task no longer exists; batch delete filters selected rows to currently deletable tasks before calling the API.
 - Header layout was adjusted: center module tabs remain, right actions are grouped, and tree hierarchy styling was strengthened with red role pills and hierarchy lines.
-- Verification: `node --check` passed; JDK 8 compile passed; frontend guardrail scan returned 0 warnings; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field check passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK`; temporary verifier returned `DWWORKPLAN3_DETAIL_FIX_OK`; Tomcat restarted; `toIndex` returned 302 and 3.0 JS/CSS returned 200.
+- Verification: `node --check` passed; JDK 8 compile passed; frontend guardrail scan returned 0 warnings; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field check passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK`; temporary verifier returned `DWWORKPLAN3_DETAIL_FIX_OK`; Tomcat restarted; `toIndex` returned 302 and 3.0 JS/CSS returned 200.
 ## 2026-06-30 Personnel Tree Clarification
 
 - User clarified: the 3.0 personnel tree should replicate the old version's page, JS interaction, and table design, but must not directly use the old module at runtime.
@@ -182,7 +182,7 @@
 - Take-back rule: sender may take back only an unaccepted child task (`TODO`). Take-back deletes that child. If the parent is the party root it returns to `DRAFT`; if the parent is department/office level it returns to `DOING`; accepted children cannot be taken back.
 - Feedback rule: staff can only receive/complete/feedback. Department and office tasks may submit feedback directly after accept when they have no child tasks; if they have child tasks, all children must be completed first.
 - Feedback chain remains layered upward. Submit/return/confirm use platform layer prompts. Return requires a reason. Confirmed child feedback is aggregated back into the parent feedback draft for the next-level submission.
-- Verification on 2026-06-30: `node --check` passed; PB frontend conflict scan returned 0 warnings; JDK 8 compile passed; `scripts/verify-dwworkplan3.ps1` passed; enhanced `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` and now covers take-back recovery status, accepted-task take-back rejection, department/office direct feedback, tree-list fields, and pending notice fields.
+- Verification on 2026-06-30: `node --check` passed; PB frontend conflict scan returned 0 warnings; JDK 8 compile passed; `scripts/verify-dwworkplan3.ps1` passed; enhanced `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` and now covers take-back recovery status, accepted-task take-back rejection, department/office direct feedback, tree-list fields, and pending notice fields.
 - Runtime check on 2026-06-30: Tomcat was restarted; login page returned 200; unauthenticated `toIndex` returned 302 to login, not 404; 3.0 JS/CSS/ECharts/uploader resources returned 200; Spring startup log mapped the 3.0 page and API routes including `api/task/list`, `api/task/takeBack`, `api/task/delete`, `api/feedback/submit`, `api/feedback/confirm`, and `api/feedback/return`.
 
 ## 2026-06-30 Permission, Attachment, And Feedback Detail Polish
@@ -197,7 +197,7 @@
 - Feedback records show feedback time, return reason, attachments, styled status badges, and action buttons labelled 通过/退回. Return uses a larger platform layer textarea and no extra confirm dialog.
 - Staff action label changed to 去完成; parent tasks with confirmed children show 向上级反馈. Task row notices, action buttons, row density, role selector width, and tree expand buttons were polished in scoped 3.0 CSS.
 - Personnel tree rows now show explicit level tags: 党委、部门、科室、科员.
-- Verification on 2026-06-30: `node --check` passed; PB frontend conflict scan returned 0 warnings; JDK 8 compile passed; `scripts/verify-dwworkplan3.ps1` passed; enhanced `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` and covers subtree person/stats visibility, duplicate dispatch rejection, returned-feedback preservation, feedback time/reason fields, and existing task/feedback flow.
+- Verification on 2026-06-30: `node --check` passed; PB frontend conflict scan returned 0 warnings; JDK 8 compile passed; `scripts/verify-dwworkplan3.ps1` passed; enhanced `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` and covers subtree person/stats visibility, duplicate dispatch rejection, returned-feedback preservation, feedback time/reason fields, and existing task/feedback flow.
 - Runtime check on 2026-06-30: Tomcat restarted; login page returned 200; unauthenticated `toIndex` returned 302 to login; 3.0 JS/CSS/ECharts/uploader resources returned 200; Spring log mapped 3.0 routes including the request-aware `api/person/list`.
 
 ## 2026-06-30 Second Permission, Attachment, And Feedback Revision
@@ -219,7 +219,7 @@
 - Feedback submission now waits for platform uploader `afterUpload` before closing the modal and refreshing. If upload fails, the modal stays open for retry. Returned feedback resubmission binds uploads to the new feedback ID.
 - Feedback-chain attachments no longer render inline uploader controls in table cells. Rows with attachments show a compact `查看附件` button, which opens a platform layer read-only attachment viewer with preview/save-to-online-disk disabled.
 - Staff and child task pages read direct task and direct-parent task attachments with the stable task logical element ID, so staff can see office-dispatched files and child levels can see direct parent attachments.
-- Verification on 2026-07-01: `node --check` passed; duplicate JS function scan confirmed one active definition each for `openFeedback`, `showTaskDetail`, `feedbackHtml`, `initPlatformUploader`, `openDispatchTask`, and `resetTaskModal`; no inline feedback uploader remained in JS; 3.0 old-module reference scan returned no matches; JDK 8 compile passed; frontend conflict scan covered the 3 JSP/JS/CSS files and returned 0 warnings; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`.
+- Verification on 2026-07-01: `node --check` passed; duplicate JS function scan confirmed one active definition each for `openFeedback`, `showTaskDetail`, `feedbackHtml`, `initPlatformUploader`, `openDispatchTask`, and `resetTaskModal`; no inline feedback uploader remained in JS; 3.0 old-module reference scan returned no matches; JDK 8 compile passed; frontend conflict scan covered the 3 JSP/JS/CSS files and returned 0 warnings; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`.
 - Runtime on 2026-07-01: Tomcat `/pb` context was updated to the current workspace `C:\Users\xyc\Desktop\codeXPorject\pb\pb\WebRoot`, Tomcat was restarted with JDK 8 and `-Xss16m`, login returned 200, 3.0 unauthenticated `toIndex` returned 302 login intercept, 3.0 JS/CSS/uploader resources returned 200, Spring mapped 3.0 routes, and no startup `ERROR`/`SEVERE` log entries were found.
 - Follow-up on 2026-07-01: user screenshot still showed inline platform uploader in the feedback-chain attachment column. Server-side JS already had the compact `查看附件` button and no `dw-feedback-attachment-view`, so the cause was browser cache keeping the old `dwworkplan3.js?v=${jsversion}` resource. `index.jsp` was changed to force module-local cache busting with `?v=20260701_attachment_chain_2` for both `dwworkplan3.js` and `dwworkplan3.css`.
 - Follow-up on 2026-07-01: user screenshot showed feedback-chain columns overlapping after switching to the compact attachment button. Fixed by rendering a `colgroup` for the feedback table, wrapping feedback content and return reason in `.dw-feedback-cell-text`, forcing fixed table layout, long-text breaking, and horizontal overflow for narrow modal widths. The attachment popup now initializes PB `uploaderExt` in read-only `showType:"table"` mode with `allowDownload:true`, `allowAdd:false`, `allowDelete:false`, `allowPreview:false`, and `allowSaveOnlineDisk:false`. Resource version was bumped to `?v=20260701_feedback_table_3`.
@@ -266,7 +266,7 @@
 
 ## 2026-07-01 Real User Acceptance
 
-- Real personnel-tree acceptance was run with these login users and password `cape`: party `admin`, department `69700327`, office `zhangsan`, and staff `28000185`.
+- Real personnel-tree acceptance used existing accounts for the party, department, office, and staff roles.
 - Initial blocker: staff user `28000185` could log in to PB but was redirected to `loginFailed.jsp` when opening the 3.0 URL. The cause was platform resource authorization, not 3.0 business logic. The 3.0 resource existed in `SYS_RESOURCE` as `8af444529f1797c6019f179c4a4f0cd3`, but `SYS_ACCESSCONTROL` had no grant for non-platform-manager users.
 - Local acceptance configuration added one platform authorization row: `SYS_ACCESSCONTROL`, `TARGET_TYPE='R'`, `TARGET_ID='402809815822d545015822d9d0dc0072'` (`comm_user`), `RESOURE_ID='8af444529f1797c6019f179c4a4f0cd3'`, `ACCESSIBILITY=1`, `OPERABILITY=1`. Tomcat restart was required before staff access worked. A failed exploratory `SYS_PERMISSION_ACCESS` row was removed.
 - End-to-end flow passed with test title `DW3UX-FLOW-20260701-REAL-1782923057894`: party direct dispatch -> department accept -> department dispatch -> office accept -> office dispatch -> staff accept -> staff feedback -> office return -> staff resubmit -> office confirm -> office feedback -> department confirm -> department feedback -> party final confirm.
@@ -379,9 +379,9 @@
 - `scripts/seed-verify-dwworkplan3.ps1` was updated to match current business rules:
   - Because automatic root-node creation is forbidden, the verifier seeds only its own `DW3_NODE_PARTY` test root directly and still creates lower-level nodes through the service API.
   - Because self-created department/office chains now stop at the creator, the verifier expects child-feedback confirmation to auto-complete the parent chain and rejects extra upward feedback.
-- Full local regression passed on 2026-07-03: JS syntax check, 3.0 module verifier, old-module runtime-reference scan, JDK 8 compile, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returning `DWWORKPLAN3_BUSINESS_OK`, and `DwWorkPlan3MultiRoleVerifier` returning `DWWORKPLAN3_MULTI_ROLE_TODO_OK`.
+- Full local regression passed on 2026-07-03: JS syntax check, 3.0 module verifier, old-module runtime-reference scan, JDK 8 compile, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returning `DWWORKPLAN3_BUSINESS_OK`, and `DwWorkPlan3MultiRoleVerifier` returning `DWWORKPLAN3_MULTI_ROLE_TODO_OK`.
 - Test cleanup was explicitly checked after the run: `DYN_DW_PLAN3_TASK`, `DYN_DW_PLAN3_PERSON_TREE`, `DYN_DW_PLAN3_FEEDBACK`, and `PB_PORTAL_BUSINESS_TODO` all had zero `DW3`/`DW3MR` verifier rows.
-- Follow-up cleanup: the stale earlier `taskActions`/`actionBtn` definitions in `dwworkplan3.js` were removed, leaving only the active styled action renderer. Regression rerun passed: JS syntax check, `scripts/verify-dwworkplan3.ps1`, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` with `testDataCleanup=OK`, `DwWorkPlan3MultiRoleVerifier` with `DWWORKPLAN3_MULTI_ROLE_TODO_OK`, and final DW3/DW3MR cleanup check returned all zero.
+- Follow-up cleanup: the stale earlier `taskActions`/`actionBtn` definitions in `dwworkplan3.js` were removed, leaving only the active styled action renderer. Regression rerun passed: JS syntax check, `scripts/verify-dwworkplan3.ps1`, `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` with `testDataCleanup=OK`, `DwWorkPlan3MultiRoleVerifier` with `DWWORKPLAN3_MULTI_ROLE_TODO_OK`, and final DW3/DW3MR cleanup check returned all zero.
 
 ## 2026-07-08 Office-Started Workflow
 
@@ -393,7 +393,7 @@
 - Page display order changed everywhere touched by this update: `工作目标` is shown before `工作内容`; database fields are unchanged (`TARGET_DESC` remains goal, `CONTENT` remains content).
 - Portal todo behavior changed for department final confirmation: when an office-root task becomes `PENDING_CONFIRM`, `DwWorkPlan3PortalTodoService` sends the confirm todo to the parent department node users and includes that department `personNodeId` in the target URL.
 - Regression script `scripts/seed-verify-dwworkplan3.ps1` now verifies the new workflow and no longer asserts the superseded party -> department -> office -> staff dispatch chain.
-- Verification on 2026-07-08: JDK 8 compile passed for touched 3.0 Java sources; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`.
+- Verification on 2026-07-08: JDK 8 compile passed for touched 3.0 Java sources; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`.
 
 ## 2026-07-08 Display Name Persistence Fix
 
@@ -492,7 +492,7 @@
 - New feedback columns: `TARGET_USER_ID`, `TARGET_USER_NAME`, `TARGET_PERSON_NODE_ID`. SQL patch: `db/dw_work_plan_3_patch_20260708_feedback_target.sql`. Old feedback rows without these target fields keep the legacy parent-department-member fallback.
 - Department confirm todo/message/list notice/confirm permission now target the selected department user only. Unselected users in the same department can still see scoped data, but cannot confirm or return that targeted feedback.
 - Regression script `scripts/seed-verify-dwworkplan3.ps1` now matches the manual office-upward-feedback flow: office confirms staff feedback, root task returns to `DOING`, office manually submits feedback to department, then the department target confirms.
-- Verification on 2026-07-08: JS syntax passed; JDK 8 compile passed for touched 3.0 Java sources; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field checker passed for `db/dw_work_plan_3.sql`; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` with cleanup OK; `DwWorkPlan3FeedbackManualVerifier` returned `DW3_FEEDBACK_MANUAL_OK` with marker `DW3MANUAL-20260708-164813`; Tomcat and Redis restarted, `/pb/login` returned 200, and versioned JS/CSS `20260708_feedback_target_platform_26` returned 200.
+- Verification on 2026-07-08: JS syntax passed; JDK 8 compile passed for touched 3.0 Java sources; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field checker passed for `db/dw_work_plan_3.sql`; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` with cleanup OK; `DwWorkPlan3FeedbackManualVerifier` returned `DW3_FEEDBACK_MANUAL_OK` with marker `DW3MANUAL-20260708-164813`; Tomcat and Redis restarted, `/pb/login` returned 200, and versioned JS/CSS `20260708_feedback_target_platform_26` returned 200.
 
 ## 2026-07-08 Feedback Upload Click Layer Fix
 
@@ -518,7 +518,7 @@
 - Root cause: the frontend code used hidden field `dwFeedbackPreparedId` to carry the prepared feedback ID into `uploadPlatformFiles(...)`, but the JSP template did not actually render that hidden input. As a result `preparedId` was empty at submit time, platform upload was skipped, and the backend generated a different feedback ID.
 - Fix rule: `dwFeedbackPreparedId` is mandatory in the feedback modal. `index.jsp` now renders it next to `dwFeedbackTaskId`/`dwFeedbackAttachmentId`, and `prepareDynamicDom()` also creates it as a safety net if an older template misses it.
 - JSP cache version bumped to `20260708_feedback_prepared_id_29`.
-- Verification on 2026-07-08: the red-capable DOM/data-flow check first failed with `PREPARED_ID_DOM_MISSING`, then passed with `PREPARED_ID_DOM_OK` and `PREPARED_ID_FLOW_OK`; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`; `/pb/login` and versioned JS/CSS returned 200. No Java/backend compile or restart was required for this JSP/JS-only fix.
+- Verification on 2026-07-08: the red-capable DOM/data-flow check first failed with `PREPARED_ID_DOM_MISSING`, then passed with `PREPARED_ID_DOM_OK` and `PREPARED_ID_FLOW_OK`; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` with `testDataCleanup=OK`; `/pb/login` and versioned JS/CSS returned 200. No Java/backend compile or restart was required for this JSP/JS-only fix.
 
 ## 2026-07-08 Feedback Timeline And Office Import Scope Fix
 
@@ -527,7 +527,7 @@
 - Office dispatch wording is unified to staff-facing labels. User-visible `接收部门`, `选中部门`, and `接收对象` were removed from the 3.0 JSP/JS dispatch/import surfaces; internal `DRAFT_DEPT_*` column names remain unchanged for compatibility.
 - Import scope keeps the existing service guards: preview and persist re-run `validateImportRows(...)`, and batch/direct dispatch re-check `validateDirectChildReceiver(...)`. The verifier now covers external-office staff rejection for both draft import and direct-dispatch import, plus valid current-office staff import.
 - JSP cache version bumped to `20260708_feedback_timeline_reviewer_30`.
-- Verification on 2026-07-08: red checks first failed on browser reverse and service timeline order, then passed after the fix. Final checks passed: JDK 8 compile for `DwWorkPlan3Service`; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js`; `scripts/verify-dwworkplan3.ps1`; stale-label scan; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` with `DWWORKPLAN3_BUSINESS_OK` and cleanup OK. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
+- Verification on 2026-07-08: red checks first failed on browser reverse and service timeline order, then passed after the fix. Final checks passed: JDK 8 compile for `DwWorkPlan3Service`; `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js`; `scripts/verify-dwworkplan3.ps1`; stale-label scan; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` with `DWWORKPLAN3_BUSINESS_OK` and cleanup OK. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
 
 ## 2026-07-08 Import Staff Name Only Template Fix
 
@@ -535,7 +535,7 @@
 - Import matching now uses the `接收科员` value to find a direct staff node under the current office. Old `receiverLogin` JSON values are ignored, so stale clients cannot force login-name matching.
 - If the current office has duplicate staff node names, or a matched staff node binds multiple platform users, import fails with a clear validation error instead of guessing a receiver.
 - The reference sheet is simplified to one `接收科员` column. JSP/JS preview columns were reduced to match the new template, and cache version was bumped to `20260708_import_staff_name_31`.
-- Verification on 2026-07-08: red check first failed because a valid staff-name import still used an old wrong `receiverLogin`; after the fix, JDK 8 compile passed for `DwWorkPlan3Service`, `node --check` passed, `scripts/verify-dwworkplan3.ps1` passed, and `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` with cleanup OK. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
+- Verification on 2026-07-08: red check first failed because a valid staff-name import still used an old wrong `receiverLogin`; after the fix, JDK 8 compile passed for `DwWorkPlan3Service`, `node --check` passed, `scripts/verify-dwworkplan3.ps1` passed, and `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` with cleanup OK. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
 
 ## 2026-07-09 Grassroot Dispatch Rebuild
 
@@ -546,7 +546,7 @@
 - Missing基层负责人 or 接收人 is not silently skipped: that dispatch row becomes `FAILED` with `ERROR_MSG`; valid rows can still be dispatched.
 - 3.0 old-module boundary is preserved: no runtime reference to old `DYN_KYFFRW`, `DYN_DWJHRY`, `DynThreeFourController`, or `ffTask`.
 - SQL patch: `db/dw_work_plan_3_patch_20260709_grassroot_dispatch.sql`. JSP cache version: `20260709_grassroot_dispatch_32`.
-- Verification on 2026-07-09: `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field checker passed for `db/dw_work_plan_3.sql` and the 20260709 patch; JDK 8 compile passed for `DwWorkPlan3Constants`, `DwWorkPlan3Service`, and `DwWorkPlan3Controller`; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK` and covers grassroot business tree, party-org tree, save list, dispatch, duplicate no-pending rejection, `DYN_ZBRWB` field mapping, failure row on missing receiver, and cleanup. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
+- Verification on 2026-07-09: `node --check WebRoot/static/pb-modern/dwworkplan3/dwworkplan3.js` passed; `scripts/verify-dwworkplan3.ps1` passed; PB audit-field checker passed for `db/dw_work_plan_3.sql` and the 20260709 patch; JDK 8 compile passed for `DwWorkPlan3Constants`, `DwWorkPlan3Service`, and `DwWorkPlan3Controller`; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK` and covers grassroot business tree, party-org tree, save list, dispatch, duplicate no-pending rejection, `DYN_ZBRWB` field mapping, failure row on missing receiver, and cleanup. Tomcat and Redis restarted; `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS returned 200.
 
 ## 2026-07-09 Grassroot Dispatch Picker And Original Logic Alignment
 
@@ -555,7 +555,7 @@
 - The picker supports searching by business name/code and party organization name, plus `全选党支部` and `清空`. Switching business clears previously selected organizations to avoid submitting hidden mismatched orgs.
 - Original low-code dispatch logic alignment: backend now resolves organization/member rows by type. Party organizations use `PARTY_ORGANIZATION` + `PARTY_ORGAN_MEMBER` posts `0/1/2/7` for负责人 and `4/7` for接收人; trade union uses `DYN_TRADE_UNION_ORGANIZA` + `DYN_TU_ORGAN_MEMBER`; youth league uses `LEAGUE_ORGANIZATION` + `LEAGUE_ORGAN_MEMBER`, with团组织接收人 following the original “执行人=负责人” behavior.
 - JSP cache version bumped to `20260709_grassroot_dispatch_33`.
-- Verification on 2026-07-09: `node --check` passed; `scripts/verify-dwworkplan3.ps1` passed; frontend guardrail scan for the 3 changed frontend files returned 0 warnings; JDK 8 compile passed for touched 3.0 Java; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_BUSINESS_OK`; `scripts/seed-dwworkplan3-grassroot-demo.ps1 -DbPassword 12345678aA` returned `DWWORKPLAN3_GRASSROOT_DEMO_OK business=6 partyOrgs=6`; Tomcat and Redis restarted, `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS `20260709_grassroot_dispatch_33` returned 200.
+- Verification on 2026-07-09: `node --check` passed; `scripts/verify-dwworkplan3.ps1` passed; frontend guardrail scan for the 3 changed frontend files returned 0 warnings; JDK 8 compile passed for touched 3.0 Java; `scripts/seed-verify-dwworkplan3.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_BUSINESS_OK`; `scripts/seed-dwworkplan3-grassroot-demo.ps1 -DbPassword $env:PB_TEST_DB_PASSWORD` returned `DWWORKPLAN3_GRASSROOT_DEMO_OK business=6 partyOrgs=6`; Tomcat and Redis restarted, `/pb/login` returned 200, 3.0 entry returned 302 to login, and versioned JS/CSS `20260709_grassroot_dispatch_33` returned 200.
 
 ## 2026-07-10 Three-Type Grassroot Dispatch
 
@@ -809,3 +809,11 @@
 - 用户要求只打包对应聊天改动：Controller、Service、PortalTodoService、index.jsp、模块JS共5文件，含待审核反馈拿回重提及整体质量修复；无SQL/平台迁移，不带未变化依赖。
 - 交付目标：D:/pb-release/待更新四个模块（公开）.zip，按四个中文模块目录保留相对路径，书记胜任力及其他模块排除。18个业务Java独立JDK8编译生成63类，与本地已验收运行类逐字节一致；6个JS语法及HTTP200内容一致；本轮123项党费规则及35项阅知规则回归通过。现有185项考核、44项党委计划及86项阅知联调证据复核，路由/HTTP方法核对记录随包；内网仍须编译、同步Mapper并重启Tomcat。
 - 本次为交付，未确认内网同步完成，不更新部署基线。发送微信结果见本次交付记录。
+
+## 2026-11-20 用户纠正：基层未完成也可直接反馈
+
+- 用户截图反馈“还有32项必须完成的基层任务未完成”阻止提交，明确要求直接提交。11月17日整体测试将基层完成检查扩散到反馈提交是擅自新增业务限制，原质量报告的相应缺陷判断撤回。
+- 从submitFeedback移除新增的checkRequiredGrassrootCompletion(taskId)调用；基层任务未全部完成仍可提交当前进展、拿回编辑重提、由室主任审核后向部长反馈。仅修改反馈提交路径；本人任务直接完成接口原有检查保持原规则。
+- 运行修改只有DwWorkPlan3Service.java删除4行，无SQL、配置、前端修改。Java已编译至WebRoot/WEB-INF/classes，Tomcat及Redis已重启。
+- 更新scripts/test-dwworkplan3-review.py：未完成基层必做事项的直接反馈、组合审核上报均应成功；实际页面在有未完成基层事项时完成反馈、拿回、编辑重提、室主任上报和部长确认。44项检查全部通过，专用任务及临时JSP已清理；模块静态检查通过。日志target/dwworkplan3-feedback-direct-20261120.log。
+- 本地修复不等于内网已更新。此前四模块交付包包含旧校验，若使用旧包需更新该Service并重新编译部署；本次未自行重打包或发布。

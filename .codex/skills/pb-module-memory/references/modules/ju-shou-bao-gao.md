@@ -6,7 +6,7 @@
 - Memory file: .codex/skills/pb-module-memory/references/modules/ju-shou-bao-gao.md
 - Status: developing
 - Owner/requester: 用户
-- Last updated: 2026-09-02
+- Last updated: 2026-09-24
 
 ## Business
 
@@ -95,12 +95,16 @@
 
 ## Intranet Handoff
 
-- Package path: `D:\pb-release\内网部署-举手报告统计-党委计划3.0-20260902-134653` 及同名 ZIP。
+- Current task package (2026-09-24): `D:\pb-release\内网补丁-举手报告统计下钻-20260924-105807.zip`（同名目录）。仅交付本次 JSP、统计 JS、新增下钻 JS 三个运行文件，附接入说明、候选清单、哈希清单、两个修改前本地文件的回退参考。未混入此前安全类型归并 Java 或其他模块改动，内网需先核对已具备安全双值归并逻辑。
+- Git release checkpoint (2026-09-24): 本次变更已单独保存并推送 `a17bacc668f7cadf36711ac134f6287303c843ce`，分支 `codex/jsbg-statistics-drilldown-20260924`，父提交 c91e9ab。使用独立临时索引保存本次五个文件和本次记忆条目，未切换工作分支、未改动原暂存区，未推送原分支另一项未发布提交。原工作区修改仍保留，但本次版本可从该发布提交取回。
+- Packaging verification (2026-09-24): 从 Git 差异生成 3 个运行候选；模块目录及 ZIP 覆盖 3/3、0 缺失；ZIP 完整性与清单哈希核对通过，ZIP SHA256 为 `2b2d7ccb36acf2d832a513300a9f68131d6aaa7826321ca3357834028ab5f602`。本地 GET 统计入口和接口为 302 登录拦截，新脚本 200；登录态 JSON 与内网专属 jsbg_lcc 真实配置/对账未验证，包明确为待内网配置与验收。未更新内网已部署基线。
+
+- Package path: `D:\pb-release\内网补丁-党委计划3.0-举手报告统计-20260902-140543` 及同名 ZIP；此前 `内网部署-举手报告统计-党委计划3.0-20260902-134653` 完整包已被补丁包取代，不用于本次部署。
 - Files to copy: `JuShouBaoGaoStatistics.jsp`、`jushoubaogao.js`、`jushoubaogao.css`、`JuShouBaoGaoController.java`；按当前 PB 内网发布规范不打包 `.class`，由内网测试环境使用 JDK 8 编译源码。
 - SQL/platform config to migrate: 无举手报告建表 SQL；手工新增菜单并配置访问权限，部署前只读核验 DYN_JSBG、DYN_JSBG_YWCL、DYN_JSBGYJB、BPM_CLIENT_HIST_PROCINST_V、BPM_CLIENT_HIST_TASK_V 和 SYS_DEPT_V；内网 Tomcat JVM 参数必须为 `-Dpb.jbg.tempStatusMode=false` 或不设置该参数。
 - Files/config not to copy: 模块记忆、`db/ju_shou_bao_gao_test_data.sql`、`db/ju_shou_bao_gao_invalid_anonymous_fixture.sql`、JBG_TEST_ACCEPT_UNIT、JBG_TEST_NODE_TRACE、本地 Tomcat/Redis/DM 配置、截图和测试缓存。
 - Mandatory delivery rule: 内网包中的源码必须默认使用真实 BPM 流程状态，且不得包含启用测试模式的环境配置；打包清单记录不得设置 `-Dpb.jbg.tempStatusMode=true`，建议显式设置 `false`，重启后核验 `statusTemporary=false`，否则阻止上线。本地测试必须显式启用测试模式。
-- Packaging verification (2026-09-02): 两模块联合目录包和 ZIP 均通过 26/26 候选覆盖检查、0 缺失，复制文件哈希与测试工作区一致，ZIP SHA256 为 `45D3E0C7931A97437CBC68C89C10D2DC06A34E280445253B020FB3FB7270E1B2`。JDK 8 编译、Tomcat/Redis 重启、PB 健康检查、Spring GET 路由映射、静态资源 200 和正式模式源码门禁通过；重启后浏览器会话失效，登录态 JSON 冒烟检查必须由有账号人员在内网部署前后完成，完成前不标记正式上线完成。
+- Packaging verification (2026-09-02): 两模块联合补丁目录和 ZIP 均通过 8/8 候选覆盖检查、0 缺失，源文件与包内文件哈希一致；举手报告统计目录仅含 4 个运行文件，无 SQL、测试数据或环境配置。JDK 8 编译、JS 语法和正式模式源码门禁通过；本地入口返回登录拦截 302、静态脚本返回 200。ZIP SHA256 为 `49C3A1156BC95B71A882C43526C836648D258B7D7A8CAF7B8B356ED7DFFD30AD`；内网部署后仍须登录核验 `statusTemporary=false`。
 
 ## 2026-09-01 Intranet Packaging Mode Gate
 
@@ -113,6 +117,17 @@
 - Baseline update status: pending。
 
 ## Next Time
+
+- Accepted correction (2026-09-24): 用户因内网没有复选框选项、导出视图不可直接编辑，明确改用文本框，并确认已按三处 JS 替换在内网测试通过。当前有效方案：JBG_REPORT_TYPES 查询项为 text；总体传空，其余传标签原文；使用平台包含查询，“安全”也会匹配额外含该词的名称，用户已接受。统计图自身精确归并口径不变。此条取代下方初版复选框部署方案，不再要求修改视图 XML。
+- Local synchronization (2026-09-24): `jushoubaogao-drilldown.js` 已同步类型参数、文本回显和 text 控件检查三处；部署说明与浏览器测试同步。内网上下文为 `/newpb`，本地为 `/pb`。旧 ZIP `20260924-105807` 和发布提交 a17bacc 保留为初版回退参考，未覆盖；本次文本框修正尚未重新打包或推送，不应再次交付旧包作为最新版。
+- Text-mode verification (2026-09-24): JS 语法检查通过；系统 Edge 使用真实 jQuery/jqGrid/ECharts 的浏览器回归全部通过，覆盖 30 组列表、30 组图表点击、文本回显及锁定、“安全异常值”也被包含的接受口径、分页/排序/重置、空年份和配置缺失阻断，无页面脚本错误。
+
+- Interaction update (2026-09-24): 工作进展图支持柱条、数值标签及指标名称下钻；报告数→all，已完成/闭环率→ended，处理中→active，未受理→start。目标为内网标准视图 `jsbg_lcc`，入口 `platform/eform/bpmsCRUDClient/toViewJsp/jsbg_lcc`，系统内新页签保留统计页。条件使用已渲染的统计年份、工作进展图独立类型标签；总体不限制类型，安全同时精确匹配两个历史值。零数据仍展示可点击的五项名称。
+- Implementation update (2026-09-24): 修改统计 JSP 与 `jushoubaogao.js`，新增 `jushoubaogao-drilldown.js`。同一扩展脚本通过内网视图“JS文件扩展”接入；只在 jsbg_lcc 且带 jbgDrilldown=1 时向标准列表请求 param 注入条件，首次请求、分页、排序及重置均保留范围，普通菜单请求不改写。下钻禁用独立后端分支的快捷关键词查询，保留其他高级查询项。
+- Deployment prerequisite (2026-09-24): 内网视图须增加主表 CREATION_DATE 的 dateTime 查询项（formFiledID=JBG_CREATION_DATE）和主表 BGLX 的 checkbox 查询项（formFiledID=JBG_REPORT_TYPES）。当前设计器隐藏 checkbox 选项，需在备份的视图 XML 中调整该专用项后重新导入发布；不能只改生成 HTML。脚本检测缺项后中止查询，避免显示全部记录。日期按 PB DATE 秒级精度传当年 01-01 00:00:00 至 12-31 23:59:59。完整步骤见 `docs/jsbg-lcc-drilldown.md`。
+- Verification (2026-09-24): `scripts/test-jbg-drilldown.py` 使用系统 Edge、真实 jQuery 1.8.3/jqGrid 5.2.0/ECharts 4.1.2 与模拟数据接口，通过 30 组列表条件、30 组坐标轴实际点击及柱条点击、月度标签独立性、切换零值年份、年度边界、安全别名、分页/排序/重置、普通菜单及错误配置阻断测试，无浏览器错误；JS 语法与限定文件 diff 检查通过。未改 Java，无编译重启需求。内网真实视图尚未配置/联调，不得将本地模拟列表回归描述为内网对账完成。
+
+- Business rule update (2026-09-21): 用户确认安全分类兼容 BGLX 旧值“安全”和完整值“安全（技安环保/保密/保卫/合规等）”；在 Controller.aggregate() 读取类型后统一映射为“安全”，工作进展、月度趋势及报告单位排行榜共同生效，前端显示及接口分类键保持“安全”。
 
 - Read first: 本文件及 JuShouBaoGaoController.java。
 - Likely change points: 统计维度、年份筛选、页面图表配置和单位排行榜分页；单位明细通过 unitDetails 返回全部有效单位，前端默认每页 10 条。

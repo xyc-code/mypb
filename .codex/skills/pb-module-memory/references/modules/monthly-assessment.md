@@ -5,8 +5,47 @@
 - Module name: 统一月度考核结果收集
 - Memory file: `references/modules/monthly-assessment.md`
 - Status: local-verified
-- Last updated: 2026-10-12
+- Last updated: 2026-11-06
 - 用户在实施计划中明确同意建立独立模块记忆；详细说明见 `docs/monthly-assessment.md`。
+
+## 2026-11-06 部门关联快照必须完整
+
+- **一次性携带已完成（2026-11-09）**：已随 `D:/pb-release/内网补丁-举手报告评奖导出及月度部门完整性-20261109-113742.zip` 交付，用户当次再次明确附带本项。本提醒结束，后续不因此重复加入包。月度目录仅DTO/Writer和约束SQL；与评奖合计4个工程文件，本地提交02ca1e7，用户明确不再推送，未更新内网部署基线。包内源码干净编译及28项真实DM约束回归通过，夹具已回滚；是否内网实际部署仍待用户确认。
+- 下次待交付核心：`src/avicit/pb/assessment/dto/MonthlyAssessmentResult.java`、`src/avicit/pb/assessment/service/MonthlyAssessmentWriter.java`、`db/monthly_assessment_department_required_patch.sql` 及部署说明（先核查已有空值、加约束、编译重启、按需重收目标月份）。若内网仍需旧快照迁移，同步 `scripts/MonthlyAssessmentDepartmentMigration.java`；已有表不重复交付或执行整套建表 SQL，不带测试脚本、class、日志、环境配置。
+- 包内说明必须区分“后续缺部门组织跳过”和“历史无关联主成绩保留”；用户讨论清历史重收是操作方案，不代表已实际删除或授权打包时自动清理历史。历史数据处理不混进自动部署 SQL。
+- 用户明确收窄为关联表 `PB_ASSESS_RESULT_DEPT` 的部门 ID、名称不可为空，并确认缺部门的组织跳过、其他组织继续收集；本条替代下文早期“缺部门照常保存/缺名称仍写关联”的现行业务说明。主表多部门标量为空的兼容规则不变。
+- `MonthlyAssessmentResult.hasCompleteDepartments` 供 Writer、旧快照迁移共用。Writer 先沿用已有历史归属，再校验待保存整组；空组或任一 ID/名称为 NULL、空串、纯空格则跳过整个组织，不新增主成绩、不部分写部门，已有历史结果不删除、不覆盖。日志明确跳过域/模块/月/组织，返回条数只计实际保存组织。
+- `scripts/MonthlyAssessmentDepartmentMigration.java` 跳过名称不完整的整组旧快照，不迁移部分部门；仍不读取当前组织、不猜填历史名称。
+- 已有库补丁 `db/monthly_assessment_department_required_patch.sql` 先 SELECT 定位空值，零行后执行一次 `CK_PB_ASSESS_DEPT_INFO` CHECK，拒绝两字段 NULL/空串/纯空格；有坏数据时约束失败，须按确认的部门信息先修复，补丁不删数据。新安装 `monthly_assessment_department_schema.sql` 同步名称 NOT NULL 和 CHECK。
+- 本地启动 DM 后实查全库关联坏数据为0；约束已安装。安装前后主表140条、关联86条，行数不变；未执行真实业务收集、重算或历史清理。
+- 新回归 `scripts/MonthlyAssessmentRequiredDepartmentTest.java` 真实 DM/Mapper/Writer/迁移，修复前断言收集条数失败，修复后28项核心检查通过并另核实事务回滚清理。覆盖整组织跳过、部分部门缺值、单/多部门、标量兼容、trim/去重、历史完整组冻结、维护后补算、迁移幂等、数据库直接拒绝6种空值输入；日志 `logs/monthly-required-department-test.log`。既有分派/分页/BSC Mapper回归143项通过，日志 `logs/monthly-required-department-restart-regression.log`。
+- Java已编译到运行目录；测试与运行DTO/Writer类哈希一致。Tomcat/Redis已启动验证，登录页HTTP200；新回归再次通过。旧全量 MonthlyAssessmentTest 含旧TWSHYK起点及“缺部门保存”的过时预期，本轮未运行，未宣称其通过。
+- 审计字段检查：既有关联表原8字段保持，当前9字段标准中的CREATED_DEPT原本不存在；按技能“不得仅因规范变更改造既有表”条款，本轮不补无关列，不新增业务表。
+- 本次未更改 BSC 聚合代码或清理历史无部门主成绩；历史无关联结果仍可能返回 deptName=null，不能将本次关联完整性修改宣称为接口历史空名称过滤修复。内网尚未部署；需同步DTO/Writer并编译重启，已安装库执行上述约束补丁，使用旧迁移工具时同步其校验。
+
+## 2026-11-04 按 DEPT_ID 配置页面行数据权限
+
+- 用户明确要求自行本地配置并测试页面行数据权限，字段使用 `DEPT_ID`，已有账号由 Agent 选择；本条替代早期“未接部门权限”的现状描述。
+- 联合组织完整归属来源为 `PB_ASSESS_RESULT_DEPT`，权限登记选择此表，不能只用主成绩表的单部门兼容列。新增 `MonthlyAssessmentPermissionMapper.xml#selectVisibleResultIds` 返回该表 `RESULT_ID`，由 `MonthlyAssessmentDataPermission` 使用平台 `checkMapper/splicingSql` 解析当前用户角色公式。
+- 普通模块方法登记在已有“考核收集”菜单下；平台本地选择器实际返回 Mapper 文件名，方法可发现。沿用评奖模块已验证的登记资源名称兼容逻辑，支持 Windows/Linux 路径及部署目录变化。
+- Controller 将服务器生成权限 SQL 传入 Service/DAO，统一过滤列表、total、板块/模块和部门筛选项。请求不接收权限 SQL；联合组织任一部门命中可见一条完整成绩，保留完整部门组和分值，不分摊。当前用户所有角色均未命中授权公式时返回零行数据（用户2026-11-04确认）。
+- 后台收集/重算和 BSC 接口保持独立。Service 原无权限参数签名保留供既有内部测试使用；DAO 列表签名增加 permissionSql，已更新 RestartTest 对应调用。
+- 本地保留方法 `MONTH_DEPT_LOCAL_METHOD`、两规则和两公式：`JSBG_AWARD_START` 角色使用规则1“DEPT_ID=登录人部门ID”；`JSBG_AWARD_RECEIVER` 使用规则2指定另一本地部门。仅用于本地示例，未改账号密码和原角色成员关系；不复制本地部门ID到内网。
+- 真实 DM/MyBatis/平台公式 **77** 项，既有起点回归 **143** 项，真实 JSP/Controller 角色差异 **32** 项，管理员正常登录 HTTP **421** 项通过。角色差异测试使用临时 localhost 测试会话、真实已有测试用户资料和角色，业务响应未模拟；测试账号密码登录未测试，管理员另经正常密码登录与浏览器查看平台配置/结果页。
+- Java 已编译到运行目录，两 Mapper 源码/运行文件哈希一致，Tomcat/Redis 已重启，登录页200。临时4条主成绩与4条部门关系已清理，临时会话JSP已删除；正常登录最终确认2026/10原有61条成绩保留。
+- 详细配置和部署文件清单：`docs/monthly-assessment-row-permission.md`。日志 `logs/monthly-assessment-data-permission-test.log`、`monthly-assessment-row-permission-restart-regression.log`、`monthly-assessment-data-permission-browser-report.json`、`monthly-assessment-runtime-report.json`。本次无DDL/前端变更，无内网发布。
+
+## 2026-11-02 团委重新考核起点
+
+- 用户明确授权同步本地月度修改。仅`TWSHYK`从2026年11月开始收集，其他模块不受此起点影响；这是自然月2026/11，不是实时页面年度2027。
+- `MonthlyAssessmentService.collect`在模块循环开始时跳过`TWSHYK`且`month < 2026-11`，覆盖自动上月收集及手工补算，不读取旧范围组织域、不调用Writer。
+- 源码及运行目录`MonthlyAssessmentMapper.xml`的`filter`、`findAllForBsc`同步过滤旧团委成绩，覆盖列表/total/部门筛选及BSC接口。保留原始会议、历史结果与部门快照，不执行DDL、清理、重算或Quartz配置修改。
+- 月度规则、净扣分、规则版本和任务时间不变；2026-12-01首次正常收集新周期11月成绩。未结束月份校验仍生效，不提前生成当前月结果。
+- 新增`scripts/MonthlyAssessmentRestartTest.java`，读取本地运行配置并通过平台现有DES工具解密数据库连接密码，不输出或保存明文。测试仅允许127.0.0.1:5236的DJ库；专用域MONTH_RESTART_CHECK初始必须为空，插入15条主结果和30条部门快照后始终事务回滚。
+- 修改前检查复现手工补算2026年10月仍调用团委Writer；修改后143项检查通过，包括分派、跨年/起点、旧团委结果隐藏、其他模块保留、分页/计数/双部门/BSC及历史结果未删除。
+- Java已编译、运行Mapper已同步。旧MonthlyAssessmentTest的2026年9月业务夹具依赖旧起点，本次未运行该历史全量集成测试。
+- Tomcat与Redis已重启，登录页HTTP 200；源码/运行Mapper的SHA256一致，变更Java/Mapper及操作文档git diff --check通过。未执行浏览器页面交互或积分卡调用方缓存更新。
+- 本次仅本地修改，未发布内网；若BSC调用方独立存储旧分数，需要在调用方重新取数替换。
 
 ## Business
 
@@ -146,3 +185,34 @@
 - 2026-10-21真实GET /pb/api/avicit/pb/member/partyMember/rest/monthAssessment/2026/9返回200 JSON数组；9998/12为空数组；13月/0月/0年/非数字年/溢出年均400 failure JSON；POST返回405，共8项HTTP检查通过。五项部门聚合检查通过，含多部门完整分值及无部门保留。
 - 六个待交付Java源码（含总结模块）独立编译成功，生成class与当前Tomcat对应class哈希一致；源码与运行Mapper哈希一致。未改接口业务规则，不新增数据表、定时任务、权限或配置依赖。
 - 固定读取ORG_ROOT保存结果，GET接口不触发收集/重算；调用方须在原有月度收集/补算后重新拉取。不宣称平衡记分卡客户端已在内网联调。本次未更新新包部署基线。
+
+## 2026-10-27 工会自动收集组织域查询兼容修复
+
+- 用户反馈内网工会配置已开启，统一月度收集无工会结果，但补算可收集；尚未取得补算年月、是否指定 `orgIdentity`、内网数据库类型及执行日志，不再将问题归因为未启用配置或本地接口登录跳转。
+- 工会 `TradeUnionAssessmentSourceMapper.xml#findOrgIdentities` 原用 `TRIM(ORG_IDENTITY) <> ''`；Oracle 将空字符串视为 NULL，会导致非空组织域也不返回。改为 `LENGTH(TRIM(ORG_IDENTITY)) > 0`，与其他月度模块一致；同步源码与 `WebRoot/WEB-INF/classes` 两份 Mapper，不修改业务范围、数据表或任务配置。
+- 自动收集依赖来源组织域＋该模块已有结果的组织域；指定 `orgIdentity` 补算绕过来源查询。因此首次漏收、指定域补算成功、已有结果后自动收集恢复是此缺陷的可验证表现。不能据此宣称已确认内网根因。
+- 新增只读回归 `scripts/TradeUnionMonthlyDiscoveryTest.java`：真实本地 DM Mapper＋实际 MonthlyAssessmentService 分派，记录 Writer 调用，不发 HTTP、不写业务结果。默认读取源码 Mapper，可传 Mapper 路径；第二参数 `oracle-empty-string` 仅在测试中将空字符串字面量转为 NULL，模拟 Oracle 语义，不改变 DM 配置，不等同真实 Oracle 验收。
+- 修复前普通 DM 模式通过，Oracle 语义模拟复现有效域1／首次自动调用0／指定域补算调用1／历史域回退调用1；修复后源码普通 DM 与运行 Mapper 的 Oracle 语义模拟均通过。输出在 `temp/union-discovery-check/`。内网应用修复需更新两份 Mapper 并重启 Tomcat；已漏月份仍按既有规则补收。
+- 已重启本地 Tomcat/Redis，2026-10-27 10:33 登录页返回 HTTP 200，源码与运行 Mapper 哈希一致；未修改内网文件或执行内网任务，本地工会真实 HTTP 接口仍未纳入本次验收。
+
+## 2026-11-02 月度原因展示修复及铸心分数差异待查
+
+- 内网截图：试验分厂党支部，2026年10月ZXGJ结果-0.4，编号20250618001，里程碑4至7各-0.1，检查日2026-10-01，原因为“已认定永久扣分，补传不恢复”。用户反复明确考核页没有扣分；不能把它直接解释为年度筛选漏项目，也不能用已有标记证明扣分正确。
+- 仅本地修改monthly-assessment.js和MonthlyAssessmentManage.jsp的JS版本号：原因及考核项名称按平台惯例还原一层HTML实体，仍通过text输出；ZXGJ原因隐藏主子表内部ID，保留编号、里程碑、日期和归属月份，“已认定永久扣分”显示为“已有扣分记录”。完整存储原因、计算、分值及其他模块原因内容保留。
+- 浏览器诊断夹具实际加载生产JS：修改前复现实体、内部ID问题，修改后通过；覆盖四笔-0.1/总-0.4保留、业务定位信息、文本不作为HTML执行、仅还原一层实体、其他模块保留原文。JS语法、两文件前端冲突扫描（0警告）和diff检查通过。夹具验证不等同内网或登录后业务验收；未发布内网。
+- 本地真实DM/运行Mapper/Service针对2025主表、四条2026年9月节点且KHSFKF=是的事务回滚检查，2025考核页和2026年10月月度均扣0.4，2026考核页不返回该项目。用户尚未明确考核页所选年，不能把用户反馈自动解释成同一项目同数据为0。内网数据未读取，扣分规则未改。
+- temp/zxgj-cross-year-check/intranet-read-only.sql按编号和党支部限定，只读核对节点日期、标记、当前附件数及已保存月度原因。本地两条查询可执行（无对应内网业务数据），未在内网执行。定位分数问题还需内网源数据与考核页实际接口返回值。
+- 随后按用户“以考核页规则为准、找具体区别”核对源码及2026-10-15交付包：页面annualFilter限定主表BDBH年度，月度findMonthlyProjectIds不限定年度，再按节点归属月过滤并按党组织汇总。附件/标记判断共用。已实库验证这处范围差异，细节见zxgj-assessment.md当日后续条目。对齐时不能只过滤后补算：Writer会保留未再返回组织的历史结果，须处理旧扣分覆盖。
+- 用户随后授权本地修复、自己手工内网修改：ZxgjAssessmentService.monthly先建组织零分汇总，再仅计算BDBH前四位与目标月年份一致的项目，Provider规则版本升2。只往年项目的组织返回0及空原因，原Writer正常覆盖旧扣分并保留部门历史快照。公共收集/Writer/Mapper/表结构及源标记均未改。
+- 修复前复现旧结果-0.4未归零，修复后ZXGJ实库/Spring回归161项通过，Java已编译并重启Tomcat/Redis、登录HTTP200；原2025主表/2026节点案例目标月归零、2025原页面扣分保留。专属夹具清理或事务回滚。手工修改及ZXGJ/2026/10补算说明见docs/zxgj-monthly-year-scope-fix-20261102.md，未发布内网、未生成包或提交推送。
+- 同日用户随后明确撤销上述年度范围变更、先咨询他人：已恢复Service原有跨年度计算、Provider版本1、测试及主规则文档，删除已撤销的手改指南；两业务Java无git差异，重新编译、原141项实库回归通过并重启本地Tomcat/Redis。未执行真实业务补算。年度规则后续是否修改等用户确认。
+- 只保留原因展示的JS/JSP修复，用户索要内网手改位置：JS新增单层实体解码及ZXGJ显示去ID函数，detail渲染用text调用；JSP的JS版本改20261102a。页面显示修复无需补算或清源标记。
+
+- 2026-11-04 用户追问“月度考核呢”后补齐遗漏：使用合并包 `D:\pb-release\内网补丁-五项考核及月度权限-20261104-102415.zip`，替代先前仅五页包。七个中文模块目录共42应用文件：原五页34文件逐字节不变，月度新增8位置（4Java、2源Mapper、2运行Mapper）；合并20Java编译28类通过，交付月度源码/Mapper真实DM原生规则77项通过并回滚，正常管理员月度入口/options/results GET200、61条原成绩保留。目录及ZIP覆盖42/42、缺失0，归档逐字节一致。提交 `af60ade7e0c741b50b4ab2a80dcd329f3bdc82b3` 已推送codex/assessment-all-permissions-20261104并核验远端SHA。月度权限使用PB_ASSESS_RESULT_DEPT.DEPT_ID/MonthlyAssessmentPermissionMapper.xml/selectVisibleResultIds。月度权限交付版从父版本隔离，仅权限增量，不混入本地尚未发布的2026-11团委起点/工会发现修复/原因展示；如内网已有手工月度修改，按包内月度权限专用差异.patch合并保留，不能直接覆盖已有规则。未更改本地工作区业务文件或本地运行规则。无class/环境配置/jar/SQL/临时授权；正式公式在内网按真实组织/部门ID配置。ZIP SHA256 03a9791a790822f948737fe9470b6570f8bf6ea84e8bcf1ba9e20b1c726bc51a。内网尚未验收、部署基线未更新。
+
+## 2026-11-04 未授权用户返回零行（用户明确修正）
+
+- 五项实时考核及统一月度考核：用户全部角色均未命中该页授权公式时不得看到任何行，不再回退为全部可见；本条替代此前“无公式不附加过滤”的行为。未命中也不增加管理员或其他角色的默认放行例外。
+- 仅修改 `AssessmentOrganizationPermission.visibleOrganizationSql()` 和 `MonthlyAssessmentDataPermission.visibleResultSql()` 的 `rules.isEmpty()` 分支，分别返回组织 ID／成绩 RESULT_ID 的 `WHERE 1=0` 子查询。命中授权仍按原公式；后台收集、重算、BSC 接口不受页面授权影响。
+- 本地两类已编译到运行目录，Tomcat/Redis已重启、登录页200；真实 DM/MyBatis/平台公式回归五页300项、月度82项通过，临时数据及授权回滚。日志 `logs/assessment-no-authorization-organization-test.log`、`logs/assessment-no-authorization-monthly-test.log`。
+- 用户自行内网手改这两个 Java 分支，再编译到运行 classes 并重启；XML 和平台规则登记不需改。此次不生成补丁包，不更新已有发布包或内网部署基线。手改代码见 `docs/assessment-organization-row-permission.md` 文末。

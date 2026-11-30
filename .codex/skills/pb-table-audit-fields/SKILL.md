@@ -21,12 +21,15 @@ Every new PB business/data table must include these fields exactly:
 | 6 | `LAST_UPDATE_IP` | `LAST_UPDATE_IP` | `VARCHAR2` | `50` |
 | 7 | `VERSION` | `VERSION` | `NUMBER` | `16` |
 | 8 | `ORG_IDENTITY` | `ORG_IDENTITY` | `VARCHAR2` | `32` |
+| 9 | `CREATED_DEPT` | `CREATED_DEPT` | `VARCHAR2` | `50` |
 
 The column English name and column Chinese name must be the same values shown above.
 
 ## How To Apply
 
-- In the low-code table UI, add the 8 rows in the exact order above.
+- In the low-code table UI, check platform-generated system fields first, then add only missing fields from the 9 rows above.
+- `CREATED_DEPT` stores the creator's current department ID at insertion. Populate it in custom save code; do not overwrite it during ordinary updates. SQL-created tables must include it too.
+- This requirement applies to new tables. Do not retrofit existing tables solely because this standard changed; migrate them only within the user's explicitly requested scope.
 - For DATE fields, use type `DATE` and length `0`.
 - For SQL DDL, use Dameng/Oracle-style compatible declarations matching the same type and length.
 - Do not rename, localize, omit, or reorder these fields unless the user explicitly gives a platform-level reason.
@@ -42,7 +45,8 @@ LAST_UPDATED_BY VARCHAR2(50),
 LAST_UPDATE_DATE DATE,
 LAST_UPDATE_IP VARCHAR2(50),
 VERSION NUMBER(16),
-ORG_IDENTITY VARCHAR2(32)
+ORG_IDENTITY VARCHAR2(32),
+CREATED_DEPT VARCHAR2(50)
 ```
 
 ## Checks
