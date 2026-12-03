@@ -324,6 +324,10 @@ CommonActor.prototype.open = function () {
 			}
 		}
 	});
+	var pickerFrame = top.document.getElementById('layui-layer-iframe' + this.selectUserWindow);
+	if(pickerFrame){
+		pickerFrame.bpmActorContext = {actorModel: _self.actorModel, data: _self.data};
+	}
 };
 
 CommonActor.prototype.submit = function(iframeWin,compelManner){

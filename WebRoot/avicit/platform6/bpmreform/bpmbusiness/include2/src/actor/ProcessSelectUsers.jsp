@@ -157,8 +157,9 @@ function hideSelectView(){
 }
 
 $(function () {
-	var _actorModel = parent._actorModel;
-	var _data = parent._data;
+	var context = window.frameElement && window.frameElement.bpmActorContext;
+	var _actorModel = context ? context.actorModel : parent._actorModel;
+	var _data = context ? context.data : parent._data;
 	_bpmSelectUser = new BpmSelectUser(_actorModel,_data);
 	//不需要显示选人框的处理
 	if(!_bpmSelectUser.showSelectUser()){
@@ -436,7 +437,7 @@ function searchUserListSelector(activityName,treeId,single,dealType,e,obj,userId
 
 function getSelectedUsers(){
 	 var _activityUserList = [];
-	 var _actorModel = parent._actorModel;
+	 var _actorModel = _bpmSelectUser.actorModel;
 	 var _outcome = _actorModel.currentActivityAttr.outcome;
 	 for(var i=0;i<_actorModel.nextTask.length;i++){
 		 var _nextActorModel = _actorModel.nextTask[i];

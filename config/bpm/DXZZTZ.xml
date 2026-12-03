@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="党小组长调整" key="dxzztz" globalformid="DXZZTZ" globalformname="党小组长调整" useNewDesigner="true" iconType="2" isUflow="1">
+  <meta name="processInstanceTitle">#{ADJUST_TITLE}</meta>
+  <meta name="showTrackInForm">yes</meta>
+  <start name="start1" label="开始" alias="开始" id="2" g="100,200,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/start_event_empty.png;" parent="1" vertex="1">
+      <mxGeometry x="100" y="200" width="55" height="50" as="geometry" />
+    </mxCell>
+    <transition _id="22" name="to taskDraft" to="taskDraft" alias="拟稿" g="-5,-22">
+      <mxCell id="22" parent="1" source="2" target="3" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+  </start>
+  <task name="taskDraft" label="拟稿人" alias="拟稿人" id="3" g="260,200,55,50" dealtype="3" taskFormId="DXZZTZ" taskFormName="党小组长调整">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry x="260" y="200" width="55" height="50" as="geometry" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">no</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="23" name="to taskSecretary" to="taskSecretary" alias="提交" g="-5,-22">
+      <mxCell id="23" parent="1" source="3" target="4" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+  </task>
+  <task name="taskSecretary" label="党支部书记审批" alias="党支部书记审批" id="4" g="420,200,55,50" dealtype="3" taskFormId="DXZZTZ" taskFormName="党小组长调整" candidate-users="secretary">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry x="420" y="200" width="55" height="50" as="geometry" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">no</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="24" name="to taskOfficer" to="taskOfficer" alias="同意" g="-5,-22">
+      <mxCell id="24" parent="1" source="4" target="5" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+    <actors id="secretary">
+      <actor type="relation">
+        <id>allorguser</id>
+        <name>所有组织</name>
+      </actor>
+    </actors>
+  </task>
+  <task name="taskOfficer" label="党建室干事审批" alias="党建室干事审批" id="5" g="580,200,55,50" dealtype="3" taskFormId="DXZZTZ" taskFormName="党小组长调整" candidate-users="officer">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
+      <mxGeometry x="580" y="200" width="55" height="50" as="geometry" />
+    </mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">no</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="25" name="to end1" to="end1" alias="同意" g="-5,-22">
+      <mxCell id="25" parent="1" source="5" target="6" edge="1">
+        <mxGeometry as="geometry" relative="1" />
+      </mxCell>
+    </transition>
+    <actors id="officer">
+      <actor type="relation">
+        <id>allorguser</id>
+        <name>所有组织</name>
+      </actor>
+    </actors>
+  </task>
+  <end name="end1" label="结束" alias="结束" id="6" g="740,200,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/end_event_terminate.png;" parent="1" vertex="1">
+      <mxGeometry x="740" y="200" width="55" height="50" as="geometry" />
+    </mxCell>
+    <on event="start">
+      <event-listener class="avicit.pb.partygroupadjust.GroupAdjustWriteback" name="回写党组织和组长" />
+    </on>
+  </end>
+</process>
