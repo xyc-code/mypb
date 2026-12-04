@@ -8,9 +8,37 @@
     var date = $('#meeting-date');
     var groupAction = $('#group-action');
     var leaderAction = $('#leader-action');
-    var rows = JSON.parse($('#existing-details').val());
+    var rows = JSON.parse($('#existing-details').text());
     var grid = $('#adjust-items');
     var editable = branch.is('select');
+    var editRows = form.attr('data-edit-rows') === 'true';
+    var rules = JSON.parse($('#group-adjust-field-rules').text() || '{}');
+    var configured = Object.keys(rules).length > 0;
+    var itemPrefix = 'DYN_PARTY_GROUP_ADJUST_ITEM__';
+    var newGroupNames = ['第一党小组', '第二党小组', '第三党小组', '第四党小组', '第五党小组', '第六党小组'];
+
+    function allowed(tag) {
+        return !configured || (rules[tag] && rules[tag].accessibility !== 0 && rules[tag].operability === 1);
+    }
+
+    function applyMainRules() {
+        ['party-id', 'meeting-name', 'meeting-date', 'group-action', 'leader-action'].forEach(function (tag) {
+            var rule = rules[tag];
+            var field = $('#' + tag);
+            var visible = !rule || rule.accessibility !== 0;
+            var canEdit = editable && allowed(tag);
+            var required = canEdit && rule && rule.required === 1;
+            var label = form.find('label[for="' + tag + '"]');
+            field.closest('td').css('visibility', visible ? '' : 'hidden');
+            label.closest('td').css('visibility', visible ? '' : 'hidden');
+            if (!configured) return;
+            field.prop('disabled', !canEdit || !!busy);
+            if (tag !== 'meeting-name') field.prop('required', !!required);
+            label.find('i.required').remove();
+            if (required) label.prepend($('<i class="required" aria-hidden="true">* </i>'));
+            if (tag === 'meeting-name') $('#choose-meeting').toggle(canEdit);
+        });
+    }
     grid.jqGrid({
         datatype: 'local',
         data: editable ? [] : rows,
@@ -36,6 +64,10 @@
             {name: 'PARTY_YEARS', label: '党小组长党龄', width: 105, sortable: false, align: 'center'},
             {name: 'REASON', label: '调整原因', width: 160, sortable: false}
         ]
+    });
+    grid.jqGrid('getGridParam', 'colModel').forEach(function (column) {
+        var rule = rules[itemPrefix + column.name];
+        if (rule && rule.accessibility === 0) grid.jqGrid('hideCol', column.name);
     });
     if (editable) $('#adjust-items-toolbar').appendTo('#t_adjust-items');
     var empty = $('<div class="no_data" style="margin-top:30px">')
@@ -68,6 +100,7 @@
     $('#back-adjust').on('click', function (event) {
         if (closeDialog()) event.preventDefault();
     });
+    applyMainRules();
     if (!editable) return;
 
     var options = {groups: [], meetings: []};
@@ -101,6 +134,16 @@
         return {};
     }
 
+    function setLeader(row, person) {
+        row.LEADER_ID = person.ID || '';
+        row.LEADER_NAME = person.LEADER_NAME || '';
+        row.EMPLOYEE_CODE = person.EMPLOYEE_CODE || '';
+        if (allowed(itemPrefix + 'LEADER_JOB')) row.LEADER_JOB = person.LEADER_JOB || '';
+        if (allowed(itemPrefix + 'PARTY_YEARS')) {
+            row.PARTY_YEARS = person.PARTY_YEARS == null ? '' : person.PARTY_YEARS;
+        }
+    }
+
     function render() {
         grid.jqGrid('clearGridData')
             .jqGrid('setGridParam', {data: rows.map(function (_, index) { return {id: 'adjust-detail-' + index}; })})
@@ -111,8 +154,8 @@
         var cancel = !groupAction.val() && leaderAction.val() === 'cancel';
 
         function input(row, key, label, active, attributes) {
-            return $('<input class="form-control input-sm">').attr($.extend({'aria-label': label}, attributes))
-                .val(row[key] == null ? '' : row[key]).prop('disabled', !active)
+            return $('<input class="form-control input-sm bpm_nosec_class">').attr($.extend({'aria-label': label}, attributes))
+                .val(row[key] == null ? '' : row[key]).prop('disabled', !active || !allowed(itemPrefix + key) || busy)
                 .on('input', function () { row[key] = $(this).val(); });
         }
 
@@ -121,62 +164,68 @@
             var cells = grid.find('#' + rowId).children('td').slice(1);
             var position = 0;
             function appendCell(child) { cells.eq(position++).empty().append(child); }
+            var group = $('<select class="form-control input-sm bpm_nosec_class" aria-label="党小组名称">');
+            group.prop('disabled', !allowed(itemPrefix + 'GROUP_NAME') || busy);
             if (create) {
-                appendCell(input(row, 'GROUP_NAME', '党小组名称', true, {maxlength: 300}));
+                group.append($('<option>').val('').text('请选择党小组'));
+                newGroupNames.forEach(function (name) { group.append($('<option>').val(name).text(name)); });
+                if (row.GROUP_NAME && newGroupNames.indexOf(row.GROUP_NAME) === -1) {
+                    group.append($('<option>').val(row.GROUP_NAME).text(row.GROUP_NAME));
+                }
+                group.val(row.GROUP_NAME || '').on('change', function () {
+                    row.GROUP_ID = '';
+                    row.GROUP_NAME = $(this).val();
+                });
             } else {
-                var group = $('<select class="form-control input-sm" aria-label="党小组名称">');
                 fill(group, options.groups, 'ID', function (choice) { return choice.PARTY_NAME; }, row.GROUP_ID, '请选择党小组');
                 group.on('change', function () {
                     row.GROUP_ID = $(this).val();
                     var selected = lookup(options.groups, row.GROUP_ID);
                     row.GROUP_NAME = selected.PARTY_NAME || '';
-                    if (selected.ID) row.MEMBER_COUNT = selected.MEMBER_COUNT;
+                    if (selected.ID && allowed(itemPrefix + 'MEMBER_COUNT')) row.MEMBER_COUNT = selected.MEMBER_COUNT;
                     if (cancel) {
-                        row.LEADER_ID = '';
-                        row.LEADER_NAME = '';
-                        loadLeaders(row);
+                        if (allowed(itemPrefix + 'LEADER_NAME')) {
+                            setLeader(row, {});
+                            loadLeaders(row);
+                        }
                     }
                     render();
                 });
-                appendCell(group);
             }
+            appendCell(group);
 
             if (appoint) {
                 var personId = 'leader-id-' + index;
                 var personName = 'leader-name-' + index;
-                var nameInput = $('<input class="form-control" readonly aria-label="党小组长姓名" placeholder="请选择用户">')
+                var nameInput = $('<input class="form-control input-sm bpm_nosec_class" readonly aria-label="党小组长姓名" placeholder="请选择用户">')
                     .attr('id', personName).val(row.LEADER_NAME || '');
-                var userButton = $('<span class="input-group-addon" role="button" tabindex="0" aria-label="选择党小组长"><i class="glyphicon glyphicon-user"></i></span>');
-                userButton.on('click keydown', function (event) {
-                    if (event.type === 'keydown' && event.which !== 13 && event.which !== 32) return;
-                    event.preventDefault();
+                var userButton = $('<button type="button" class="btn btn-default btn-sm bpm_nosec_class" title="选择党小组长" aria-label="选择党小组长"><i class="glyphicon glyphicon-user" aria-hidden="true"></i></button>');
+                userButton.on('click', function () {
+                    if (busy || !allowed(itemPrefix + 'LEADER_NAME')) return;
                     new H5CommonSelect({type: 'userSelect', idFiled: personId, textFiled: personName, selectModel: 'single',
                         callBack: function (selected) {
                             if (!selected.userids) { render(); return; }
                             api('leader', {data: {id: selected.userids}}).done(function (response) {
                                 var person = response.leader;
-                                row.LEADER_ID = person.ID;
-                                row.LEADER_NAME = person.LEADER_NAME;
-                                row.EMPLOYEE_CODE = person.EMPLOYEE_CODE;
-                                row.DEPARTMENT_NAME = person.DEPARTMENT_NAME || '';
-                                row.PARTY_YEARS = person.PARTY_YEARS || '';
+                                setLeader(row, person);
+                                if (allowed(itemPrefix + 'DEPARTMENT_NAME')) row.DEPARTMENT_NAME = person.DEPARTMENT_NAME || '';
                                 render();
                             }).fail(render);
                         }});
                 });
-                appendCell($('<div class="input-group input-group-sm">')
-                    .append($('<input type="hidden">').attr('id', personId).val(row.LEADER_ID || ''), nameInput, userButton));
+                var picker = $('<div class="group-adjust-leader-picker">')
+                    .append($('<input type="hidden">').attr('id', personId).val(row.LEADER_ID || ''), nameInput);
+                if (allowed(itemPrefix + 'LEADER_NAME') && !busy) picker.append(userButton);
+                appendCell(picker);
             } else if (cancel) {
                 var people = leaders[row.GROUP_ID] || [];
-                var person = $('<select class="form-control input-sm" aria-label="党小组长姓名">');
+                var person = $('<select class="form-control input-sm bpm_nosec_class" aria-label="党小组长姓名">');
                 fill(person, people, 'ID', function (choice) {
                     return choice.LEADER_NAME + (choice.EMPLOYEE_CODE ? '（' + choice.EMPLOYEE_CODE + '）' : '');
                 }, row.LEADER_ID, '请选择组长');
+                person.prop('disabled', !allowed(itemPrefix + 'LEADER_NAME') || busy);
                 person.on('change', function () {
-                    row.LEADER_ID = $(this).val();
-                    var selected = lookup(people, row.LEADER_ID);
-                    row.LEADER_NAME = selected.LEADER_NAME || '';
-                    row.EMPLOYEE_CODE = selected.EMPLOYEE_CODE || '';
+                    setLeader(row, lookup(people, $(this).val()));
                     render();
                 });
                 appendCell(person);
@@ -193,13 +242,19 @@
 
     function loadLeaders(row) {
         var group = row.GROUP_ID;
-        if (!group || leaders[group]) return;
+        if (!group) return;
+        function selectOnlyLeader(people) {
+            if (row.GROUP_ID === group && !row.LEADER_ID && people.length === 1 && allowed(itemPrefix + 'LEADER_NAME')) {
+                setLeader(row, people[0]);
+            }
+        }
+        if (leaders[group]) {
+            selectOnlyLeader(leaders[group]);
+            return;
+        }
         api('leaders', {data: {group: group}}).done(function (response) {
             leaders[group] = response.leaders;
-            if (row.GROUP_ID === group && !row.LEADER_ID && response.leaders.length === 1) {
-                row.LEADER_ID = response.leaders[0].ID;
-                row.LEADER_NAME = response.leaders[0].LEADER_NAME;
-            }
+            selectOnlyLeader(response.leaders);
             render();
         });
     }
@@ -212,7 +267,8 @@
     function setMeeting(selected) {
         meeting.val(selected.ID || '');
         meetingName.val(selected.ID ? selected.MEET_NAME || '支部委员会' : '');
-        date.val(selected.MEETING_DATE || '').prop('readonly', !!selected.ID);
+        if (!configured || allowed('meeting-date')) date.val(selected.MEETING_DATE || '');
+        date.prop('readonly', !configured && !!selected.ID);
     }
 
     function searchMeetings() {
@@ -236,13 +292,14 @@
     $('#choose-meeting,#meeting-name').on('click keydown', function (event) {
         if (event.type === 'keydown' && event.which !== 13 && event.which !== 32) return;
         event.preventDefault();
-        if (busy) return;
+        if (busy || !allowed('meeting-name')) return;
         if (!branch.val()) { layer.msg('请先选择党支部'); return; }
         if (!ready) { layer.msg('正在加载支委会记录，请稍后重试'); return; }
         var dialogWidth = Math.min(1000, document.documentElement.clientWidth - 24);
         var dialogHeight = Math.min(650, document.documentElement.clientHeight - 24);
         layer.open({
-            type: 1, title: '选择支委会记录', skin: 'bs-modal', area: [dialogWidth + 'px', dialogHeight + 'px'],
+            type: 1, title: '选择支委会记录', skin: 'bs-modal group-adjust-meeting-layer',
+            area: [dialogWidth + 'px', dialogHeight + 'px'],
             content: meetingDialog, btn: ['确定', '取消', '清除选择'],
             success: function (dialog, index) {
                 meetingKeyword.val('');
@@ -260,10 +317,11 @@
                 }
                 var content = dialog.find('.layui-layer-content');
                 var gridBox = meetingGrid.closest('.ui-jqgrid');
-                var otherHeight = meetingDialog.children('.toolbar').outerHeight(true)
+                var padding = meetingDialog.innerHeight() - meetingDialog.height();
+                var controlsHeight = meetingKeyword.parent().outerHeight(true)
                     + gridBox.find('.ui-jqgrid-hdiv').outerHeight(true) + $('#meeting-pager').outerHeight(true);
-                meetingGrid.jqGrid('setGridWidth', content.width() - 2);
-                meetingGrid.jqGrid('setGridHeight', Math.max(100, content.height() - otherHeight - 8));
+                meetingGrid.jqGrid('setGridWidth', Math.floor(meetingDialog.width()));
+                meetingGrid.jqGrid('setGridHeight', Math.max(100, content.height() - padding - controlsHeight - 2));
                 // Replace the handler on each open so it closes this dialog.
                 meetingGrid.jqGrid('setGridParam', {ondblClickRow: function (id) { confirmMeeting(index, id); }});
                 searchMeetings();
@@ -291,8 +349,8 @@
             if (branch.val() !== selectedBranch) return;
             options = response;
             var selected = lookup(options.meetings, selectedMeeting);
-            if (selected.ID) setMeeting(selected);
-            else date.prop('readonly', !!selectedMeeting);
+            if (selected.ID && !configured) setMeeting(selected);
+            else date.prop('readonly', !configured && !!selectedMeeting);
             if (!groupAction.val() && leaderAction.val() === 'cancel') rows.forEach(loadLeaders);
             ready = true;
             render();
@@ -352,8 +410,9 @@
     function setBusy(value) {
         busy = value;
         form.find(':input').prop('disabled', value);
-        $('#save-adjust,#submit-adjust').prop('disabled', value);
+        $('#submit-adjust').prop('disabled', value);
         branch.prop('disabled', value || branchLocked);
+        applyMainRules();
         if (!value) render();
     }
     $('#adjust-file').on('change', function () {
@@ -373,35 +432,41 @@
                 layer.msg('已导入 ' + response.items.length + ' 条明细');
             }).always(setBusy.bind(null, false));
     });
-    function save(start) {
+    function save(callback, submit) {
         if (busy || !ready || !form[0].reportValidity()) return;
-        if (start && !rows.length) { layer.msg('请至少填写一条调整明细'); return; }
+        if (!rows.length) { layer.msg('请至少填写一条调整明细'); return; }
         var data = form.serializeArray();
         if (branchLocked) data.push({name: 'PARTY_ID', value: branch.val()});
+        if (submit) data.push({name: 'submit', value: 'true'});
         data.push({name: 'items', value: JSON.stringify(rows)});
         setBusy(true);
         api('save', {type: 'POST', data: data}).then(function (response) {
-            var editUrl = base + 'edit?id=' + encodeURIComponent(response.id);
-            if (!start) { window.location.replace(editUrl); return; }
-            return api('start', {type: 'POST', data: {id: response.id}}).done(function () {
-                window.location.replace('platform/bpm/business/detail?extType=2&id=' + encodeURIComponent(response.id));
-            }).fail(function () {
-                form.find('[name=ID]').val(response.id);
-                form.find('[name=VERSION]').val(Number(form.find('[name=VERSION]').val() || '-1') + 1);
-                window.history.replaceState(null, '', editUrl);
-            });
+            form.find('[name=ID]').val(response.id);
+            var version = form.find('[name=VERSION]');
+            version.val(Number(version.val() || '-1') + 1);
+            rows = response.items;
+            return callback(response.id);
         }).always(setBusy.bind(null, false));
     }
-    $('#save-adjust').on('click', function () { save(false); });
-    $('#submit-adjust').on('click', function () { save(true); });
+    form.on('save-adjustment', function (event, callback, submit) { save(callback, submit); });
+    $('#submit-adjust').on('click', function () {
+        save(function (id) {
+            return api('start', {type: 'POST', data: {id: id}}).done(function () {
+                window.location.replace('platform/bpm/business/detail?extType=2&id=' + encodeURIComponent(id));
+            }).fail(function () {
+                window.history.replaceState(null, '', base + 'edit?id=' + encodeURIComponent(id));
+            });
+        });
+    });
     form.on('submit', function (event) { event.preventDefault(); });
     render();
     api('branches').done(function (response) {
         var savedBranch = branch.attr('data-selected');
-        branchLocked = !!response.draftBranch;
+        branchLocked = !configured && !!response.draftBranch;
         fill(branch, response.branches, 'ID', function (item) { return item.PARTY_NAME; },
             savedBranch || response.draftBranch, '请选择党支部');
         branch.prop('disabled', branchLocked);
+        applyMainRules();
         loadOptions(meeting.val());
     });
 }(jQuery));

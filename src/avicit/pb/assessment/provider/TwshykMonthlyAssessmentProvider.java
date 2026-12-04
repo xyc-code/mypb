@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import avicit.pb.assessment.dto.MonthlyAssessmentResult;
+import avicit.pb.assessment.dto.MonthlyAssessmentResult.Department;
 import avicit.pb.assessment.dto.MonthlyAssessmentResult.Reason;
 import avicit.pb.twshyk.dao.TwshykAssessmentDAO;
 import avicit.pb.twshyk.dto.TwshykAssessment.MeetingCount;
@@ -63,11 +64,17 @@ public class TwshykMonthlyAssessmentProvider implements MonthlyAssessmentProvide
             result.categoryCode = "LEAGUE";
             result.moduleCode = getModuleCode();
             result.moduleName = "团委三会一课";
-            result.ruleVersion = "1";
+            result.ruleVersion = "2";
             result.assessmentOrgId = organization.id;
             result.assessmentOrgName = organization.name;
-            result.departments = MonthlyAssessmentResult.parseDepartments(
-                    organization.departmentId, organization.departmentName);
+            result.replaceDepartmentSnapshot = organization.name != null && organization.name.contains("机关联合");
+            if (result.replaceDepartmentSnapshot) {
+                result.departments = Collections.singletonList(new Department(
+                        organization.secretaryDepartmentId, organization.secretaryDepartmentName));
+            } else {
+                result.departments = MonthlyAssessmentResult.parseDepartments(
+                        organization.departmentId, organization.departmentName);
+            }
             if (result.departments.size() == 1) {
                 result.departmentId = result.departments.get(0).id;
                 result.departmentName = result.departments.get(0).name;

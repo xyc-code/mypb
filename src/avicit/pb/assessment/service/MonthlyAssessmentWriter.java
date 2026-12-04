@@ -77,7 +77,8 @@ public class MonthlyAssessmentWriter {
             row.reasonDetail = JSON.writeValueAsString(row.reasons);
             MonthlyAssessmentResult old = oldResults.remove(row.assessmentOrgId);
             boolean hasStoredDepartments = old != null && !old.departments.isEmpty();
-            if (hasStoredDepartments) {
+            boolean keepStoredDepartments = hasStoredDepartments && !row.replaceDepartmentSnapshot;
+            if (keepStoredDepartments) {
                 row.departments = old.departments;
             } else if (row.departments == null || row.departments.isEmpty()) {
                 row.departments = MonthlyAssessmentResult.parseDepartments(row.departmentId, row.departmentName);
@@ -100,7 +101,10 @@ public class MonthlyAssessmentWriter {
                     throw new IllegalStateException("月度结果已被其他任务修改，请重新执行：" + row.id);
                 }
             }
-            if (!hasStoredDepartments) {
+            if (!keepStoredDepartments) {
+                if (hasStoredDepartments) {
+                    dao.deleteDepartments(orgIdentity, row.id);
+                }
                 for (Department department : row.departments) {
                     if (dao.insertDepartment(row, department, UUID.randomUUID().toString().replace("-", "")) != 1) {
                         throw new IllegalStateException("月度结果部门归属保存失败：" + row.id);

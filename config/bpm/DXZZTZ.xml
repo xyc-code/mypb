@@ -33,6 +33,9 @@
         <mxGeometry as="geometry" relative="1" />
       </mxCell>
     </transition>
+    <on event="end">
+      <event-listener class="avicit.pb.partygroupadjust.GroupAdjustSubmitCheck" name="校验节点必填字段" />
+    </on>
   </task>
   <task name="taskSecretary" label="党支部书记审批" alias="党支部书记审批" id="4" g="420,200,55,50" dealtype="3" taskFormId="DXZZTZ" taskFormName="党小组长调整" candidate-users="secretary">
     <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1">
@@ -55,6 +58,9 @@
         <mxGeometry as="geometry" relative="1" />
       </mxCell>
     </transition>
+    <on event="end">
+      <event-listener class="avicit.pb.partygroupadjust.GroupAdjustSubmitCheck" name="校验节点必填字段" />
+    </on>
     <actors id="secretary">
       <actor type="relation">
         <id>allorguser</id>
@@ -83,6 +89,9 @@
         <mxGeometry as="geometry" relative="1" />
       </mxCell>
     </transition>
+    <on event="end">
+      <event-listener class="avicit.pb.partygroupadjust.GroupAdjustSubmitCheck" name="校验节点必填字段" />
+    </on>
     <actors id="officer">
       <actor type="relation">
         <id>allorguser</id>

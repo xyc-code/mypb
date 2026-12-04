@@ -8,6 +8,8 @@
     <resultMap id="monthlyOrganization" type="avicit.pb.twshyk.dto.TwshykAssessment$Organization" extends="organization">
         <result property="departmentId" column="DEPT_ID"/>
         <result property="departmentName" column="DEPT_NAME"/>
+        <result property="secretaryDepartmentId" column="SECRETARY_DEPT_ID"/>
+        <result property="secretaryDepartmentName" column="SECRETARY_DEPT_NAME"/>
     </resultMap>
     <resultMap id="meetingCount" type="avicit.pb.twshyk.dto.TwshykAssessment$MeetingCount">
         <result property="leagueId" column="LEAGUE_ID"/>
@@ -21,10 +23,21 @@
         ORDER BY ORG_IDENTITY
     </select>
     <select id="findMonthlyOrganizations" resultMap="monthlyOrganization">
-        SELECT ID, LEAGUE_NAME, ATTRIBUTE_02 AS DEPT_ID, ATTRIBUTE_01 AS DEPT_NAME
-        FROM LEAGUE_ORGANIZATION
-        WHERE ORG_IDENTITY = #{orgIdentity} AND (PARENT_ID IS NULL OR PARENT_ID &lt;&gt; '-1')
-        ORDER BY TREE_SORTS, TREE_SORT, ID
+        SELECT L.ID, L.LEAGUE_NAME, L.ATTRIBUTE_02 AS DEPT_ID, L.ATTRIBUTE_01 AS DEPT_NAME,
+               S.DEPT_ID AS SECRETARY_DEPT_ID, D.DEPT_NAME AS SECRETARY_DEPT_NAME
+        FROM LEAGUE_ORGANIZATION L
+        LEFT JOIN (
+            SELECT M.LEAGUE_ID, MIN(TRIM(P.DEPT_ID)) AS DEPT_ID
+            FROM LEAGUE_ORGAN_MEMBER M
+            JOIN SYS_USER U ON U.ID = M.USER_ID
+            JOIN SYS_USER_DEPT_POSITION P ON P.USER_ID = U.ID AND P.IS_CHIEF_DEPT = '1'
+            WHERE M.USER_POST = '0' AND LENGTH(TRIM(P.DEPT_ID)) &gt; 0
+            GROUP BY M.LEAGUE_ID
+            HAVING COUNT(DISTINCT TRIM(P.DEPT_ID)) = 1
+        ) S ON S.LEAGUE_ID = L.ID AND L.LEAGUE_NAME LIKE '%机关联合%'
+        LEFT JOIN SYS_DEPT_V D ON D.ID = S.DEPT_ID
+        WHERE L.ORG_IDENTITY = #{orgIdentity} AND (L.PARENT_ID IS NULL OR L.PARENT_ID &lt;&gt; '-1')
+        ORDER BY L.TREE_SORTS, L.TREE_SORT, L.ID
     </select>
     <select id="findYears" resultType="java.lang.Integer">
         SELECT DISTINCT CAST(TO_CHAR(HYRQ, 'YYYY') AS INTEGER) AS MEETING_YEAR
@@ -35,12 +48,16 @@
     <select id="countOrganizations" resultType="java.lang.Long">
         SELECT COUNT(*) FROM LEAGUE_ORGANIZATION
         WHERE ORG_IDENTITY = #{orgIdentity} AND (PARENT_ID IS NULL OR PARENT_ID &lt;&gt; '-1')
+        <if test="leagueName != null">AND LEAGUE_NAME LIKE '%' || #{leagueName} || '%' ESCAPE '\'</if>
+        <if test="visibleSql != null and visibleSql != ''">AND ID IN (${visibleSql})</if>
     </select>
     <select id="findOrganizationPage" resultMap="organization">
         SELECT ID, LEAGUE_NAME FROM (
             SELECT ID, LEAGUE_NAME, ROW_NUMBER() OVER (ORDER BY TREE_SORTS, TREE_SORT, ID) AS RN
             FROM LEAGUE_ORGANIZATION
             WHERE ORG_IDENTITY = #{orgIdentity} AND (PARENT_ID IS NULL OR PARENT_ID &lt;&gt; '-1')
+            <if test="leagueName != null">AND LEAGUE_NAME LIKE '%' || #{leagueName} || '%' ESCAPE '\'</if>
+            <if test="visibleSql != null and visibleSql != ''">AND ID IN (${visibleSql})</if>
         ) WHERE RN &gt; #{offset} AND RN &lt;= #{limit}
         ORDER BY RN
     </select>
@@ -48,6 +65,13 @@
         SELECT ID, LEAGUE_NAME FROM LEAGUE_ORGANIZATION
         WHERE ORG_IDENTITY = #{orgIdentity} AND (PARENT_ID IS NULL OR PARENT_ID &lt;&gt; '-1')
         <if test="leagueId != null">AND ID = #{leagueId}</if>
+        ORDER BY TREE_SORTS, TREE_SORT, ID
+    </select>
+    <select id="findVisibleOrganizations" resultMap="organization">
+        SELECT ID, LEAGUE_NAME FROM LEAGUE_ORGANIZATION
+        WHERE ORG_IDENTITY = #{orgIdentity} AND (PARENT_ID IS NULL OR PARENT_ID &lt;&gt; '-1')
+        <if test="leagueId != null">AND ID = #{leagueId}</if>
+        <if test="visibleSql != null and visibleSql != ''">AND ID IN (${visibleSql})</if>
         ORDER BY TREE_SORTS, TREE_SORT, ID
     </select>
     <select id="findCounts" resultMap="meetingCount">

@@ -27,6 +27,7 @@ public class MonthlyAssessmentResult {
     public List<Reason> reasons = new ArrayList<Reason>();
 
     // Persistence fields; the query service explicitly projects the public response.
+    public boolean replaceDepartmentSnapshot;
     public String reasonDetail;
     public Date calculatedAt;
     public long version;

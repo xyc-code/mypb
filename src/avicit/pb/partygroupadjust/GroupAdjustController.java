@@ -39,20 +39,29 @@ public class GroupAdjustController {
     public ModelAndView form(@RequestParam(value="id", defaultValue="") String id, HttpServletRequest request) {
         try {
             login(request);
-            boolean edit = request.getServletPath().endsWith("/edit") || request.getRequestURI().endsWith("/edit");
-            Map<String, Object> data = id.isEmpty() && edit ? new LinkedHashMap<>() : service.detail(id, request);
+            boolean editPage = request.getServletPath().endsWith("/edit") || request.getRequestURI().endsWith("/edit");
+            Map<String, Object> data = id.isEmpty() && editPage ? new LinkedHashMap<>() : service.detail(id, request);
             boolean editable = id.isEmpty() || Boolean.TRUE.equals(data.get("editable"));
-            if (edit) require(editable, "当前申请不可修改");
+            if (editPage) require(editable, "当前申请不可修改");
             String process = text(data.get("PROCESS_INSTANCE_ID"));
+            if (editPage && !process.isEmpty()) {
+                return new ModelAndView("redirect:/platform/bpm/business/detail?extType=2&id=" + id);
+            }
             boolean task = !process.isEmpty() && (process.equals(request.getParameter("entryId"))
                     || process.equals(request.getParameter("processInstanceId")));
+            GroupAdjustFields fields = task ? service.taskFields(data, request, false) : null;
+            boolean edit = editPage || (fields != null && fields.editable());
             Object items = data.get("items");
             String jsonItems = json.writeValueAsString(items == null ? Collections.emptyList() : items);
             return new ModelAndView(VIEW + "GroupAdjustForm", "adjustment", data)
                     .addObject("detailsJson", jsonItems)
                     .addObject("groupLabel", GroupAdjustExcel.label(data.get("GROUP_ACTION")))
                     .addObject("leaderLabel", GroupAdjustExcel.label(data.get("LEADER_ACTION")))
-                    .addObject("edit", edit).addObject("canEdit", editable).addObject("task", task);
+                    .addObject("edit", edit).addObject("canEdit", editable && process.isEmpty()).addObject("task", task)
+                    .addObject("fieldRules", json.writeValueAsString(fields == null ? Collections.emptyMap() : fields.getRules()))
+                    .addObject("adjustTaskId", fields == null ? "" : request.getParameter("taskId"))
+                    .addObject("showTaskSave", fields != null && fields.configured() && fields.editable())
+                    .addObject("editRows", edit && (fields == null || fields.draft));
         } catch (Exception ex) {
             return new ModelAndView(VIEW + "GroupAdjustForm", "formError", error(ex, "打开表单"));
         }
@@ -116,7 +125,10 @@ public class GroupAdjustController {
         try {
             List<Map<String, Object>> items = json.readValue(data.get("items"), ITEMS_TYPE);
             String id = service.save(new HashMap<String, Object>(data), items, request);
-            return ok(Collections.singletonMap("id", id));
+            Map<String, Object> saved = new LinkedHashMap<>();
+            saved.put("id", id);
+            saved.put("items", service.items(id));
+            return ok(saved);
         } catch (Exception ex) {
             return failed(error(ex, "保存申请"));
         }

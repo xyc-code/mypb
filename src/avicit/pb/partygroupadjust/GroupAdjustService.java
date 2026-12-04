@@ -4,6 +4,7 @@ import avicit.platform6.api.session.SessionHelper;
 import avicit.platform6.bpm.api.ProcessDefinition;
 import avicit.platform6.bpm.api.ProcessEngine;
 import avicit.platform6.bpm.web.service.BpmOperateService;
+import avicit.platform6.bpmreform.bpmbusiness.service.BusinessService;
 import org.hibernate.SessionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +27,10 @@ public class GroupAdjustService {
     private static final List<String> TASK_TABLES = Arrays.asList("BPM_TASK", "BPM_TASK_EXT1", "BPM_TASK_EXT2",
             "BPM_TASK_EXT3", "BPM_TASK_EXT4", "BPM_TASK_EXT5", "BPM_TASK_EXT6", "BPM_TASK_EXT7", "BPM_TASK_EXT8");
     private static final String DRAFT_TASK = "ACTIVITY_NAME_='taskDraft'";
+    private static final String LEADER_PROFILE = "p.POST LEADER_JOB,"
+            + "coalesce(floor((current_date-p.JOIN_PARTY)/365),0) PARTY_YEARS ";
+    private static final String LEADER_MEMBER_JOIN = "left join PARTY_MEMBER p on p.ID=(select min(p2.ID) from PARTY_MEMBER p2 "
+            + "where p2.USER_ID=u.ID and nvl(p2.STATUS,'1')<>'0') ";
     private static final String HAS_DRAFT_TASK = TASK_TABLES.stream()
             .map(table -> "exists (select 1 from " + table + " where PROCINST_=h.DBID_ and " + DRAFT_TASK + ")")
             .collect(Collectors.joining(" or ", "(", ")"));
@@ -40,6 +45,7 @@ public class GroupAdjustService {
     @Autowired private GroupAdjustPermission permission;
     @Autowired private ProcessEngine engine;
     @Autowired private BpmOperateService bpm;
+    @Autowired private BusinessService bpmBusiness;
     @Autowired private SessionFactory hibernate;
 
     static String text(Object value) {
@@ -191,8 +197,44 @@ public class GroupAdjustService {
                 "taskDraft".equals(task.get("ACTIVITY_NAME_")) && user.equals(task.get("ASSIGNEE_"))));
     }
 
+    GroupAdjustFields taskFields(Map<String, Object> form, HttpServletRequest request, boolean lockTask) throws Exception {
+        String taskId = text(request.getParameter("taskId"));
+        String process = text(form.get("PROCESS_INSTANCE_ID"));
+        String user = login(request);
+        if (taskId.isEmpty() || process.isEmpty() || form.get("APPLIED_DATE") != null) return null;
+        Map<String, Object> task = null;
+        if (lockTask) {
+            for (String table : TASK_TABLES) {
+                List<Map<String, Object>> matched = jdbc.queryForList("select ACTIVITY_NAME_ from " + table
+                        + " where DBID_=? and PROCINST_=? and ASSIGNEE_=? for update", taskId, process, user);
+                if (!matched.isEmpty()) {
+                    task = matched.get(0);
+                    break;
+                }
+            }
+        } else {
+            task = tasks(process).stream().filter(row -> taskId.equals(text(row.get("DBID_")))
+                    && user.equals(text(row.get("ASSIGNEE_")))).findFirst().orElse(null);
+        }
+        if (task == null) return null;
+        Map<String, Object> instance = jdbc.queryForMap(
+                "select PROCDEFID_,STATE_ from BPM_HIST_PROCINST where DBID_=?", process);
+        if ("suspended".equals(text(instance.get("STATE_")))) return null;
+        String node = text(task.get("ACTIVITY_NAME_"));
+        boolean draft = "taskDraft".equals(node) && user.equals(text(form.get("CREATED_BY")));
+        return new GroupAdjustFields(draft, bpmBusiness.getFormSecuritys(text(instance.get("PROCDEFID_")), node));
+    }
+
     List<Map<String, Object>> items(String id) {
         return jdbc.queryForList("select * from " + ITEMS + " where ADJUST_ID=? order by ROW_NO", id);
+    }
+
+    void validateSubmission(String id, String process, String definition, String node) throws Exception {
+        GroupAdjustFields fields = new GroupAdjustFields("taskDraft".equals(node), bpmBusiness.getFormSecuritys(definition, node));
+        if (!fields.configured()) return;
+        Map<String, Object> form = jdbc.queryForMap("select a.*,to_char(a.MEETING_DATE,'YYYY-MM-DD') MEETING_DATE_TEXT from "
+                + MAIN + " a where ID=? and PROCESS_INSTANCE_ID=?", id, process);
+        fields.validateRequired(form, items(id));
     }
 
     public List<Map<String, Object>> branches() {
@@ -225,9 +267,8 @@ public class GroupAdjustService {
 
     Map<String, Object> leader(String user, String code, String name) {
         String sql = "select u.ID,u.NAME LEADER_NAME,coalesce(p.USER_CODE,u.LOGIN_NAME) EMPLOYEE_CODE,"
-                + "p.ATTRIBUTE_05 PARTY_YEARS,coalesce(d.DEPT_ID,p.DEPT_ID) DEPT_ID,v.DEPT_NAME DEPARTMENT_NAME "
-                + "from SYS_USER u left join PARTY_MEMBER p on p.ID=(select min(p2.ID) from PARTY_MEMBER p2 "
-                + "where p2.USER_ID=u.ID and nvl(p2.STATUS,'1')<>'0') "
+                + LEADER_PROFILE + ",coalesce(d.DEPT_ID,p.DEPT_ID) DEPT_ID,v.DEPT_NAME DEPARTMENT_NAME "
+                + "from SYS_USER u " + LEADER_MEMBER_JOIN
                 + "left join SYS_USER_DEPT_POSITION d on d.ID=(select min(d2.ID) from SYS_USER_DEPT_POSITION d2 "
                 + "where d2.USER_ID=u.ID and d2.IS_CHIEF_DEPT='1') "
                 + "left join SYS_DEPT_V v on v.ID=coalesce(d.DEPT_ID,p.DEPT_ID) where ";
@@ -343,34 +384,50 @@ public class GroupAdjustService {
     }
 
     List<Map<String, Object>> currentLeaders(String groupId) {
-        return jdbc.queryForList("select distinct m.USER_ID ID,coalesce(u.NAME,m.USER_NAME) LEADER_NAME,u.LOGIN_NAME EMPLOYEE_CODE "
-                + "from PARTY_ORGAN_MEMBER m left join SYS_USER u on u.ID=m.USER_ID "
+        return jdbc.queryForList("select distinct m.USER_ID ID,coalesce(u.NAME,m.USER_NAME) LEADER_NAME,u.LOGIN_NAME EMPLOYEE_CODE,"
+                + LEADER_PROFILE + "from PARTY_ORGAN_MEMBER m left join SYS_USER u on u.ID=m.USER_ID "
+                + LEADER_MEMBER_JOIN
                 + "where m.PARTY_ID=? and m.USER_POST='11' order by LEADER_NAME,ID", groupId);
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public String save(Map<String, Object> form, List<Map<String, Object>> details, HttpServletRequest request) {
+    public String save(Map<String, Object> form, List<Map<String, Object>> details, HttpServletRequest request) throws Exception {
         String user = login(request);
         String formId = text(form.get("ID"));
         Map<String, Object> old = null;
+        GroupAdjustFields fields = null;
         if (!formId.isEmpty()) {
             old = lock(formId, request);
-            require(editable(old, user), "当前申请不可修改");
+            if (text(old.get("PROCESS_INSTANCE_ID")).isEmpty()) {
+                require(editable(old, user), "当前申请不可修改");
+            } else {
+                fields = taskFields(old, request, true);
+                require(fields != null && fields.editable(), "当前申请不可修改");
+            }
             require(text(old.get("VERSION")).equals(text(form.get("VERSION"))), "申请已更新，请刷新后重试");
+            if (fields != null && fields.configured()) {
+                old.put("MEETING_DATE_TEXT", old.get("MEETING_DATE") == null ? "" : old.get("MEETING_DATE").toString().substring(0, 10));
+                fields.mergeMain(form, old);
+                fields.mergeItems(details, items(formId));
+            }
         }
         String branch = field(form, "PARTY_ID", 50);
         String belonging = draftBranch(user);
-        if (!belonging.isEmpty()) branch = old == null ? belonging : text(old.get("PARTY_ID"));
+        if ((fields == null || !fields.configured()) && !belonging.isEmpty()) {
+            branch = old == null ? belonging : text(old.get("PARTY_ID"));
+        }
         Map<String, Object> party = find(branches(), "ID", branch, "请选择党支部");
         String meetingId = field(form, "MEETING_ID", 50);
         Map<String, Object> meeting = meetingId.isEmpty() ? Collections.emptyMap()
                 : find(meetings(branch), "ID", meetingId, "所选支委会记录不在该党支部及其上下级组织范围内");
-        Date meetingDate = date(meetingId.isEmpty() ? form.get("MEETING_DATE_TEXT") : meeting.get("MEETING_DATE"));
+        Date meetingDate = date(meetingId.isEmpty() || (fields != null && fields.configured())
+                ? form.get("MEETING_DATE_TEXT") : meeting.get("MEETING_DATE"));
         String group = text(form.get("GROUP_ACTION"));
         String leader = text(form.get("LEADER_ACTION"));
         validateActions(group, leader, !details.isEmpty());
         List<Map<String, Object>> normalized = details.isEmpty() ? Collections.emptyList()
                 : validateItems(branch, group, leader, details, false);
+        if (fields != null && "true".equals(request.getParameter("submit"))) fields.validateRequired(form, normalized);
         String dept = SessionHelper.getCurrentDeptId(request);
         String org = SessionHelper.getCurrentOrgIdentity(request);
         String ip = SessionHelper.getClientIp(request);
@@ -386,10 +443,19 @@ public class GroupAdjustService {
                     + "GROUP_ACTION=?,LEADER_ACTION=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,"
                     + "LAST_UPDATE_IP=?,VERSION=VERSION+1 where ID=?", branch, party.get("PARTY_NAME"), meetingId, meeting.get("MEET_NAME"),
                     meetingDate, group, leader, user, ip, formId);
-            jdbc.update("delete from " + ITEMS + " where ADJUST_ID=?", formId);
+            if (fields == null || fields.draft) jdbc.update("delete from " + ITEMS + " where ADJUST_ID=?", formId);
         }
         int rowNo = 0;
         for (Map<String, Object> item : normalized) {
+            if (fields != null && !fields.draft) {
+                jdbc.update("update " + ITEMS + " set GROUP_ID=?,GROUP_NAME=?,LEADER_ID=?,LEADER_NAME=?,EMPLOYEE_CODE=?,"
+                                + "MEMBER_COUNT=?,LEADER_JOB=?,DEPARTMENT_NAME=?,PARTY_YEARS=?,REASON=?,LAST_UPDATED_BY=?,"
+                                + "LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?,VERSION=VERSION+1 where ADJUST_ID=? and ID=?",
+                        item.get("GROUP_ID"), item.get("GROUP_NAME"), item.get("LEADER_ID"), item.get("LEADER_NAME"),
+                        item.get("EMPLOYEE_CODE"), item.get("MEMBER_COUNT"), item.get("LEADER_JOB"), item.get("DEPARTMENT_NAME"),
+                        item.get("PARTY_YEARS"), item.get("REASON"), user, ip, formId, details.get(rowNo++).get("ID"));
+                continue;
+            }
             jdbc.update("insert into " + ITEMS + " (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,"
                     + "VERSION,ORG_IDENTITY,CREATED_DEPT,ADJUST_ID,ROW_NO,GROUP_ID,GROUP_NAME,LEADER_ID,LEADER_NAME,EMPLOYEE_CODE,"
                     + "MEMBER_COUNT,LEADER_JOB,DEPARTMENT_NAME,PARTY_YEARS,REASON) values (?,?,sysdate,?,sysdate,?,0,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

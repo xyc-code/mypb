@@ -26,6 +26,8 @@ public class TwshykAssessment {
         public String name;
         public String departmentId;
         public String departmentName;
+        public String secretaryDepartmentId;
+        public String secretaryDepartmentName;
     }
 
     public static class MeetingCount {
