@@ -277,7 +277,7 @@ String importlibs = "common,form";
     function deleteSelected(type) {
         if (!selected[type].length) { message('请先选择要删除的记录'); return; }
         var ids = $.map(selected[type], function (row) { return row.ID; });
-        confirmAction('确认物理删除', '将永久删除已选中的 ' + ids.length + ' 条记录及其关联党员数据，删除后不可恢复。', function () {
+        confirmAction('确认物理删除', '将永久删除已选中的 ' + ids.length + ' 条' + (type === 'organization' ? '党组织' : '党员') + '记录，删除后不可恢复。', function () {
             post('/api/deleteBatch', { type: type, ids: ids.join(',') }, function () { selected[type] = []; load(type, pageState[type].page); message('已完成物理删除'); });
         });
     }
@@ -331,7 +331,7 @@ String importlibs = "common,form";
         var html = '';
         $.each(fields[type], function (_, field) {
             var value = row && row[field[0]] != null ? row[field[0]] : '';
-            var readonly = field[0].indexOf('UNIQUE_ID') >= 0 || field[0].indexOf('DELETE_FLAG') >= 0 || field[0].indexOf('OPERATING_PARTY_ORGANIZATION') >= 0 || field[0] === 'DZZ_PARTY_ORGANIZATION_MEMBER_COUNT';
+            var readonly = (field[0].indexOf('UNIQUE_ID') >= 0 && field[0] !== 'DY_PARTY_MEMBER_UNIQUE_ID') || field[0].indexOf('DELETE_FLAG') >= 0 || field[0].indexOf('OPERATING_PARTY_ORGANIZATION') >= 0 || field[0] === 'DZZ_PARTY_ORGANIZATION_MEMBER_COUNT';
             var dateClass = dateFields[field[0]] ? ' group-sync-date-picker' : '';
             if (field[0] === 'DY_GENDER') {
                 var genderValue = String(value == null ? '' : value);
@@ -351,7 +351,9 @@ String importlibs = "common,form";
     function errorCauses(value) {
         var text = errorText(value);
         var causes = [];
-        if (text.indexOf('字符串截断') >= 0) { causes.push('目标字段长度不足（党组织编码超过 DZZ_PARTY_ORGANIZATION_ENCODING 的 100 位限制）'); }
+        if (text.indexOf('字符串截断') >= 0) { causes.push('目标字段长度不足，请查看原始异常明细'); }
+        if (text.indexOf('数量不一致') >= 0) { causes.push('系统有效党员与 D12 党员数量不一致'); }
+        if (text.indexOf('未匹配到 D12 党组织') >= 0) { causes.push('部分党员的党组织归属待核对'); }
         if (text.indexOf('党组织缺少 ID、PARTY_CODE 或 PARTY_NAME') >= 0) { causes.push('源党组织缺少必填字段 ID、PARTY_CODE 或 PARTY_NAME'); }
         if (text.indexOf('上级党组织尚未同步') >= 0) { causes.push('源党组织的上级组织不在本批次有效同步结果中'); }
         if (text.indexOf('党员缺少 ID 或姓名') >= 0) { causes.push('源党员缺少必填字段 ID 或姓名'); }
@@ -359,6 +361,14 @@ String importlibs = "common,form";
         return causes;
     }
     function errorSummary(value) { var causes = errorCauses(value); return causes.length ? causes.join('；') : '无异常'; }
+    function syncResultText(data) {
+        var status = data.status === 'PARTIAL' ? '部分成功' : (data.status === 'SUCCESS' ? '同步完成' : '请查看同步批次');
+        var summary = status + '，行级成功 ' + (data.success || 0) + '，行级失败 ' + (data.errors || 0) + '，物理删除 ' + (data.deleted || 0);
+        if (data.sourceMemberCount != null && data.targetMemberCount != null) {
+            summary += '，系统有效党员 ' + data.sourceMemberCount + ' 条，D12 党员 ' + data.targetMemberCount + ' 条';
+        }
+        return summary;
+    }
     function openLogDetail(row) {
         $('#groupSyncLogDetailId').text(row.ID || '');
         $('#groupSyncLogDetailStatus').text(row.STATUS || '');
@@ -381,9 +391,9 @@ String importlibs = "common,form";
         $('#memberStatus, #organizationStatus').on('change', function () { load($(this).attr('id') === 'memberStatus' ? 'member' : 'organization', 1); });
         $('#groupSyncSave').on('click', function () { var data = $('#groupSyncForm').serializeArray(); data.push({ name: 'type', value: currentType }); post('/api/save', $.param(data), function () { $('#groupSyncEditDialog').modal('hide'); load(currentType); }); });
         $('#groupSyncRun').off('click').on('click', function () {
-            confirmAction('确认立即同步', '将按当前平台源数据执行一次全量同步，缺失的目标数据会直接物理删除，目标表中的手工导入覆盖值会继续保留。', function () {
+            confirmAction('确认立即同步', '将补齐有效党员，物理删除 D12 中已失效或在系统党员表中已不存在的党员。已有有效党员仅同步党组织归属变动。', function () {
                 $('#groupSyncStatus').text('同步中...');
-                post('/api/sync', {}, function (res) { var data = res.data || {}; $('#groupSyncStatus').text('完成：成功 ' + (data.success || 0) + '，失败 ' + (data.errors || 0) + '，物理删除 ' + (data.deleted || 0)); load('member', 1); load('organization', 1); loadLogs(); });
+                post('/api/sync', {}, function (res) { $('#groupSyncStatus').text(syncResultText(res.data || {})); load('member', 1); load('organization', 1); loadLogs(); });
             });
         });
         function exportZip(type) {

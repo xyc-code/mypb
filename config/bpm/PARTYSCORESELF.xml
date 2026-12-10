@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<process name="基层党组织加减分（基层自报）" key="partyscoreself" globalformid="PARTYSCORESELF" globalformname="基层党组织加减分" useNewDesigner="true" iconType="2" isUflow="1">
+  <meta name="processInstanceTitle">#{SCORE_TITLE}</meta>
+  <meta name="showTrackInForm">yes</meta>
+  <start name="start1" label="开始" alias="开始" id="2" g="70,200,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/start_event_empty.png;" parent="1" vertex="1"><mxGeometry x="70" y="200" width="55" height="50" as="geometry" /></mxCell>
+    <transition _id="21" name="to taskDraft" to="taskDraft" alias="确认" g="-5,-22">
+      <mxCell id="21" parent="1" source="2" target="3" edge="1"><mxGeometry as="geometry" relative="1" /></mxCell>
+    </transition>
+  </start>
+  <task name="taskDraft" label="拟稿" alias="拟稿" id="3" g="230,200,55,50" dealtype="3" taskFormId="PARTYSCORESELF" taskFormName="基层党组织加减分">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1"><mxGeometry x="230" y="200" width="55" height="50" as="geometry" /></mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">no</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">yes</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="22" name="to taskSecretary" to="taskSecretary" alias="提交" g="-5,-22">
+      <mxCell id="22" parent="1" source="3" target="4" edge="1"><mxGeometry as="geometry" relative="1" /></mxCell>
+    </transition>
+    <on event="end"><event-listener class="avicit.pb.partyscore.ScoreEvents" name="校验并记录办理结果" /></on>
+  </task>
+  <task name="taskSecretary" label="基层党组织书记确认" alias="基层党组织书记确认" id="4" g="390,200,55,50" dealtype="3" taskFormId="PARTYSCORESELF" taskFormName="基层党组织加减分" candidate-users="taskSecretaryActors">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1"><mxGeometry x="390" y="200" width="55" height="50" as="geometry" /></mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">yes</meta>
+    <meta name="isSelectUser">yes</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">yes</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="23" name="to taskFinal" to="taskFinal" alias="确认" g="-5,-22">
+      <mxCell id="23" parent="1" source="4" target="5" edge="1"><mxGeometry as="geometry" relative="1" /></mxCell>
+    </transition>
+    <on event="end"><event-listener class="avicit.pb.partyscore.ScoreEvents" name="校验并记录办理结果" /></on>
+    <actors id="taskSecretaryActors"><actor type="relation"><id>customfunction</id><name>自定义函数</name><customfunction>
+      <id>avicit.pb.partyscore.ScoreActors</id><name>基层党组织书记</name>
+    </customfunction></actor></actors>
+  </task>
+  <task name="taskFinal" label="党建室最终确认" alias="党建室最终确认" id="5" g="550,200,55,50" dealtype="3" taskFormId="PARTYSCORESELF" taskFormName="基层党组织加减分">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/task_human.png;" parent="1" vertex="1"><mxGeometry x="550" y="200" width="55" height="50" as="geometry" /></mxCell>
+    <meta name="ideaType">notmust</meta>
+    <meta name="isNeedIdea">no</meta>
+    <meta name="ideaCompelManner">no</meta>
+    <meta name="isMustUser">no</meta>
+    <meta name="isSelectUser">no</meta>
+    <meta name="userSelectType">manual</meta>
+    <meta name="isAutoGetUser">yes</meta>
+    <meta name="isWorkHandUser">no</meta>
+    <meta name="taskMobileApproval">no</meta>
+    <meta name="isReadTodo">no</meta>
+    <meta name="isSendReaderTodo">no</meta>
+    <meta name="isSecret">no</meta>
+    <transition _id="24" name="to endScored" to="endScored" alias="办结" g="-5,-22">
+      <mxCell id="24" parent="1" source="5" target="6" edge="1"><mxGeometry as="geometry" relative="1" /></mxCell>
+    </transition>
+    <on event="end"><event-listener class="avicit.pb.partyscore.ScoreEvents" name="校验并记录办理结果" /></on>
+  </task>
+  <end name="endScored" label="办结" alias="办结" id="6" g="710,200,55,50">
+    <mxCell style="symbol;image=avicit/platform6/bpmreform/bpmdesigner/editors/images/48/end_event_terminate.png;" parent="1" vertex="1"><mxGeometry x="710" y="200" width="55" height="50" as="geometry" /></mxCell>
+    <on event="start"><event-listener class="avicit.pb.partyscore.ScoreEvents" name="校验并记录办理结果" /></on>
+  </end>
+</process>

@@ -1,5 +1,6 @@
 package avicit.pb.groupsync.job;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -12,10 +13,8 @@ import org.springframework.stereotype.Component;
 import avicit.pb.groupsync.service.GroupFormalDataSyncService;
 import avicit.platform6.core.quartz.IBusinessJob;
 
-/**
- * Quartz 任务类。平台管理员将 Bean 配置为每天 02:00 执行，具体调度记录由平台 Quartz 管理。
- */
-@Component
+/** PB Quartz 执行程序：groupDataSyncJob#task。 */
+@Component("groupDataSyncJob")
 public class GroupDataSyncJob implements IBusinessJob {
     private static final Logger LOGGER = LoggerFactory.getLogger(GroupDataSyncJob.class);
 
@@ -25,19 +24,27 @@ public class GroupDataSyncJob implements IBusinessJob {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    public void task() throws Exception {
-        List<Map<String, Object>> identities = jdbcTemplate.queryForList(
-                "select distinct ORG_IDENTITY from PARTY_ORGANIZATION where ORG_IDENTITY is not null");
-        for (Map<String, Object> identity : identities) {
-            Object value = identity.get("ORG_IDENTITY");
-            if (value == null) {
-                continue;
-            }
+    public void task() {
+        List<String> identities = jdbcTemplate.queryForList(
+                "select distinct ORG_IDENTITY from PARTY_ORGANIZATION where ORG_IDENTITY is not null", String.class);
+        List<String> failures = new ArrayList<String>();
+        for (String orgIdentity : identities) {
             try {
-                formalService.sync(String.valueOf(value), "GROUP_SYNC_JOB", "SCHEDULED", null, "127.0.0.1");
-            } catch (Exception ex) {
-                LOGGER.error("集团数据同步任务执行失败，ORG_IDENTITY=" + value, ex);
+                Map<String, Object> batch = formalService.sync(orgIdentity, "GROUP_SYNC_JOB", "SCHEDULED", null, "127.0.0.1");
+                if (!"SUCCESS".equals(batch.get("status"))) {
+                    failures.add(orgIdentity + "（批次 " + batch.get("batchId") + "）");
+                }
+            } catch (RuntimeException ex) {
+                failures.add(orgIdentity);
+                LOGGER.error("集团数据同步任务执行失败，ORG_IDENTITY=" + orgIdentity, ex);
             }
         }
+        if (!failures.isEmpty()) {
+            throw new IllegalStateException("集团数据同步有异常，请查看同步批次：" + String.join("、", failures));
+        }
+    }
+
+    public void task(Map<String, Object> parameters) {
+        task();
     }
 }

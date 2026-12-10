@@ -1,6 +1,7 @@
 package avicit.pb.groupsync.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.text.SimpleDateFormat;
 import java.util.HashMap;
@@ -20,8 +21,12 @@ import java.util.zip.ZipOutputStream;
 import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.apache.commons.lang.StringUtils;
 import org.apache.poi.ss.usermodel.Cell;
@@ -41,6 +46,9 @@ public class GroupFormalDataSyncService {
     // Keep identifiers unqualified so the same package follows the authenticated schema.
     private static final String MEMBER_TABLE = "PULL_D12_PTY_MBR_BASIC_INFO";
     private static final String ORG_TABLE = "PULL_D12_PTY_ORG_BASIC_INFO";
+    private static final String MEMBER_KEY = "RYJBXX_GROUP_EMPLOYEE_COPE";
+    private static final String ACTIVE_MEMBER = "m.STATUS='1'";
+    private static final String MEMBER_CODE = "case when trim(m.USER_CODE) is null or trim(m.USER_CODE)='' then 'UNKNOWN' else m.USER_CODE end";
     private static final int MAX_PAGE_SIZE = 200;
     private static final String ROOT_PARENT_UID = "00000000000000000000000000000000";
     private static final Object SYNC_LOCK = new Object();
@@ -74,6 +82,9 @@ public class GroupFormalDataSyncService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    @Qualifier("transactionManagerMybatis")
+    private PlatformTransactionManager transactionManager;
 
     public static class FormalSchemaNotReadyException extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -112,12 +123,16 @@ public class GroupFormalDataSyncService {
             String batchId = java.util.UUID.randomUUID().toString().replace("-", "");
             int success = 0;
             int errors = 0;
+            int deleted = 0;
             List<String> errorMessages = new ArrayList<String>();
             try {
                 jdbcTemplate.update("insert into DYN_GROUP_SYNC_LOG (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,BATCH_START_TIME,STATUS,TOTAL_COUNT,SUCCESS_COUNT,ERROR_COUNT,DELETED_COUNT,TRIGGER_TYPE,EXECUTOR_ID,CALL_IP,INCREMENTAL_FROM) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         batchId, executor, new Date(), executor, new Date(), callIp, 1, orgIdentity, new Date(), "RUNNING", 0, 0, 0, 0, trigger, executor, callIp, updatedAfter);
-                Map<String, String> organizations = new HashMap<String, String>();
-                List<Map<String, Object>> orgRows = sourceRows("select p.*, (select count(1) from PARTY_MEMBER m where m.PARTY_ID=p.ID and nvl(m.STATUS,'1')='1') MEMBER_COUNT, (select pp.PARTY_NAME from PARTY_ORGANIZATION pp where pp.ID=p.PARENT_ID) PARENT_NAME from PARTY_ORGANIZATION p where p.ORG_IDENTITY=? and nvl(p.VALID_FLAG,'1')='1' and nvl(p.ATTRIBUTE_01,'') not in ('5','党小组')" + since(updatedAfter, "p") + " order by p.TREE_LEVEL,p.TREE_SORTS,p.TREE_SORT", orgIdentity, updatedAfter);
+                List<Map<String, Object>> orgRows = sourceRows("select p.*, (select count(1) from PARTY_MEMBER m"
+                        + " where m.PARTY_ID=p.ID and " + ACTIVE_MEMBER + ") MEMBER_COUNT"
+                        + " from PARTY_ORGANIZATION p where p.ORG_IDENTITY=? and nvl(p.VALID_FLAG,'1')='1'"
+                        + " and not (" + partyGroup("p") + ")" + since(updatedAfter, "p")
+                        + " order by p.TREE_LEVEL,p.TREE_SORTS,p.TREE_SORT", orgIdentity, updatedAfter);
                 for (Map<String, Object> row : orgRows) {
                     try {
                         String sourceId = text(row.get("ID"));
@@ -134,7 +149,6 @@ public class GroupFormalDataSyncService {
                         validate(target, organizationLimits());
                         upsert(ORG_TABLE, "DZZ_PARTY_ORGANIZATION_UNIQUE_ID", target);
                         mapSource(orgIdentity, "PARTY_ORGANIZATION", sourceId, ORG_TABLE, targetUid, executor, callIp);
-                        organizations.put(sourceId, targetUid);
                         success++;
                     } catch (Exception ex) {
                         errors++;
@@ -142,16 +156,43 @@ public class GroupFormalDataSyncService {
                         errorMessages.add("组织" + text(row.get("ID")) + ":" + ex.getMessage());
                     }
                 }
-                List<Map<String, Object>> memberRows = sourceRows("select m.*, u.NAME USER_NAME, u.MOBILE USER_MOBILE, p.PARTY_NAME PARTY_NAME, p.ORG_IDENTITY PARTY_ORG_ID, p.PARTY_CODE PARTY_CODE, p.PARTY_NAME COMPANY_NAME, m.EDUCATION_SECTOR EDUCATION_LEVEL, m.POST PROFESSIONAL_RANK, m.JOIN_PARTY JOIN_SYSTEM_DATE, m.CREATED_BY JOIN_OPERATING_PARTY_ID, m.REGULAR_TYPE EXIT_SYSTEM_TYPE, m.REGULAR_DATE EXIT_SYSTEM_DATE, m.LAST_UPDATED_BY EXIT_SYSTEM_OPERATING_PARTY_ID, floor((current_date-m.JOIN_PARTY)/365) PARTY_YEARS, 0 PARTY_YEARS_CORRECTION from PARTY_MEMBER m left join SYS_USER u on u.ID=m.USER_ID left join PARTY_ORGANIZATION p on p.ID=m.PARTY_ID where m.ORG_IDENTITY=? and nvl(m.STATUS,'1')='1'" + since(updatedAfter, "m"), orgIdentity, updatedAfter);
+                List<Map<String, Object>> memberRows = sourceRows("select m.*, u.NAME USER_NAME, u.MOBILE USER_MOBILE,"
+                        + " mapped.DZZ_PARTY_ORGANIZATION_UNIQUE_ID SYNC_PARTY_KEY,p.PARTY_NAME PARTY_NAME,"
+                        + " floor((current_date-m.REGULAR_DATE)/365) PARTY_YEARS,0 PARTY_YEARS_CORRECTION,"
+                        + " " + MEMBER_CODE + " SYNC_EMPLOYEE_CODE,d." + MEMBER_KEY + " D12_EMPLOYEE_CODE,"
+                        + " d.DY_PARTY_ORGANIZATION_UNIQUE_ID D12_PARTY_ID"
+                        + " from PARTY_MEMBER m left join SYS_USER u on u.ID=m.USER_ID"
+                        + " left join PARTY_ORGANIZATION assigned on assigned.ID=m.PARTY_ID"
+                        + " left join PARTY_ORGANIZATION p on p.ID=case when " + partyGroup("assigned")
+                        + " then assigned.PARENT_ID else m.PARTY_ID end and not (" + partyGroup("p") + ")"
+                        + " left join DYN_GROUP_SYNC_ID_MAP x on x.ORG_IDENTITY=p.ORG_IDENTITY"
+                        + " and x.SOURCE_TABLE='PARTY_ORGANIZATION' and x.SOURCE_ID=p.ID"
+                        + " left join " + ORG_TABLE + " mapped on mapped.DZZ_PARTY_ORGANIZATION_UNIQUE_ID=x.TARGET_KEY"
+                        + " left join " + MEMBER_TABLE + " d on d." + MEMBER_KEY + "=" + MEMBER_CODE
+                        + " where " + ACTIVE_MEMBER
+                        + " and (d." + MEMBER_KEY + " is null or (m.ORG_IDENTITY=?"
+                        + since(updatedAfter, "m") + "))", orgIdentity, updatedAfter);
                 for (Map<String, Object> row : memberRows) {
                     try {
                         String sourceId = require(text(row.get("ID")), "党员ID");
-                        String employeeCode = text(row.get("USER_CODE"));
-                        if (employeeCode.trim().length() == 0) { employeeCode = "UNKNOWN"; }
-                        String partyId = text(row.get("PARTY_ID"));
-                        String partyUid = organizations.get(partyId);
-                        if (partyUid == null || partyUid.length() == 0) { partyUid = findMapped(orgIdentity, "PARTY_ORGANIZATION", partyId); }
-                        if (partyUid == null || partyUid.length() == 0) { partyUid = ROOT_PARENT_UID; }
+                        String employeeCode = text(row.get("SYNC_EMPLOYEE_CODE"));
+                        String memberOrgIdentity = text(row.get("ORG_IDENTITY"));
+                        String partyUid = text(row.get("SYNC_PARTY_KEY"));
+                        if (partyUid.isEmpty() && (memberOrgIdentity.isEmpty() || memberOrgIdentity.equals(orgIdentity))) {
+                            errorMessages.add("党员集团员工编码 " + employeeCode + "：未匹配到 D12 党组织");
+                        }
+                        if (row.get("D12_EMPLOYEE_CODE") != null) {
+                            if (partyUid.length() > 0 && !partyUid.equals(text(row.get("D12_PARTY_ID")))) {
+                                jdbcTemplate.update("update " + MEMBER_TABLE
+                                        + " set DY_AFFILIATED_BRANCH=?,DY_PARTY_ORGANIZATION_UNIQUE_ID=?"
+                                        + " where " + MEMBER_KEY + "=? and (DY_PARTY_ORGANIZATION_UNIQUE_ID is null"
+                                        + " or DY_PARTY_ORGANIZATION_UNIQUE_ID<>?)",
+                                        row.get("PARTY_NAME"), partyUid, employeeCode, partyUid);
+                            }
+                            success++;
+                            continue;
+                        }
+                        if (partyUid.length() == 0) { partyUid = ROOT_PARENT_UID; }
                         Map<String, String> education = educationAndDegree(employeeCode);
                         Map<String, Object> masterData = personMasterData(employeeCode);
                         Map<String, Object> target = member(row, employeeCode, partyUid);
@@ -161,8 +202,8 @@ public class GroupFormalDataSyncService {
                         target.put("DY_ENTRY_SYSTEM_DATE", masterData.get("entrySystemDate"));
                         applyMemberDefaults(target, sourceId);
                         translateLookupValues(target);
-                        upsert(MEMBER_TABLE, "RYJBXX_GROUP_EMPLOYEE_COPE", target);
-                        mapSource(orgIdentity, "PARTY_MEMBER", sourceId, MEMBER_TABLE, text(target.get("DY_PARTY_MEMBER_UNIQUE_ID")), executor, callIp);
+                        insert(MEMBER_TABLE, new ArrayList<String>(target.keySet()), target);
+                        mapSource(memberOrgIdentity, "PARTY_MEMBER", sourceId, MEMBER_TABLE, text(target.get("DY_PARTY_MEMBER_UNIQUE_ID")), executor, callIp);
                         success++;
                     } catch (Exception ex) {
                         errors++;
@@ -170,15 +211,28 @@ public class GroupFormalDataSyncService {
                         errorMessages.add("党员" + text(row.get("ID")) + ":" + ex.getMessage());
                     }
                 }
-                String status = errors == 0 ? "SUCCESS" : "PARTIAL";
-                jdbcTemplate.update("update DYN_GROUP_SYNC_LOG set BATCH_END_TIME=?,STATUS=?,TOTAL_COUNT=?,SUCCESS_COUNT=?,ERROR_COUNT=?,ERROR_MESSAGE=? where ID=?",
-                        new Date(), status, success + errors, success, errors, join(errorMessages, "\n"), batchId);
+                // Additions and removals reconcile the shared D12 table against the whole member table.
+                deleted = jdbcTemplate.update("delete from " + MEMBER_TABLE
+                        + " where not exists (select 1 from PARTY_MEMBER m where " + ACTIVE_MEMBER
+                        + " and " + MEMBER_TABLE + "." + MEMBER_KEY + "=" + MEMBER_CODE + ")");
+                jdbcTemplate.update("update " + ORG_TABLE + " set DZZ_PARTY_ORGANIZATION_MEMBER_COUNT="
+                        + "(select count(*) from " + MEMBER_TABLE + " m where m.DY_PARTY_ORGANIZATION_UNIQUE_ID="
+                        + ORG_TABLE + ".DZZ_PARTY_ORGANIZATION_UNIQUE_ID)");
+                int sourceCount = jdbcTemplate.queryForObject("select count(*) from PARTY_MEMBER m where " + ACTIVE_MEMBER, Integer.class);
+                int targetCount = jdbcTemplate.queryForObject("select count(*) from " + MEMBER_TABLE, Integer.class);
+                if (sourceCount != targetCount) {
+                    errorMessages.add("系统有效党员 " + sourceCount + " 条，D12 党员 " + targetCount + " 条，数量不一致");
+                }
+                String status = errorMessages.isEmpty() ? "SUCCESS" : "PARTIAL";
+                jdbcTemplate.update("update DYN_GROUP_SYNC_LOG set BATCH_END_TIME=?,STATUS=?,TOTAL_COUNT=?,SUCCESS_COUNT=?,ERROR_COUNT=?,DELETED_COUNT=?,ERROR_MESSAGE=? where ID=?",
+                        new Date(), status, success + errors, success, errors, deleted, join(errorMessages, "\n"), batchId);
                 Map<String, Object> result = new HashMap<String, Object>();
                 result.put("batchId", batchId); result.put("success", success); result.put("errors", errors);
-                result.put("status", status); result.put("deleted", Integer.valueOf(0));
+                result.put("status", status); result.put("deleted", deleted);
+                result.put("sourceMemberCount", sourceCount); result.put("targetMemberCount", targetCount);
                 return result;
             } catch (RuntimeException ex) {
-                jdbcTemplate.update("update DYN_GROUP_SYNC_LOG set BATCH_END_TIME=?,STATUS=?,ERROR_MESSAGE=? where ID=?", new Date(), "FAILED", ex.toString(), batchId);
+                jdbcTemplate.update("update DYN_GROUP_SYNC_LOG set BATCH_END_TIME=?,STATUS=?,DELETED_COUNT=?,ERROR_MESSAGE=? where ID=?", new Date(), "FAILED", deleted, ex.toString(), batchId);
                 throw ex;
             }
         }
@@ -251,13 +305,13 @@ public class GroupFormalDataSyncService {
     }
 
     public Map<String, Object> get(String type, String id, String orgIdentity, String userId) {
-        boolean member = "member".equalsIgnoreCase(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID";
+        boolean member = isMemberType(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID";
         List<Map<String,Object>> rows = jdbcTemplate.queryForList("select * from " + (member ? MEMBER_TABLE : ORG_TABLE) + " where " + key + "=?", id);
         if (rows.isEmpty()) return null; Map<String,Object> row = rows.get(0); row.put("ID", id); if (member) row.put("DY_JBXX_GROUP_EMPLOYEE_CODE", row.get("RYJBXX_GROUP_EMPLOYEE_COPE")); return row;
     }
 
     public Map<String, Object> save(String type, Map<String, String> params, HttpServletRequest request) {
-        boolean member = "member".equalsIgnoreCase(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID"; String table = member ? MEMBER_TABLE : ORG_TABLE;
+        boolean member = isMemberType(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID"; String table = member ? MEMBER_TABLE : ORG_TABLE;
         String id = text(params.get("ID")); if (id.length() == 0) id = text(params.get(member ? "DY_JBXX_GROUP_EMPLOYEE_CODE" : key));
         if (id.length() == 0) id = java.util.UUID.randomUUID().toString().replace("-", "");
         Map<String,Object> values = new HashMap<String,Object>();
@@ -266,7 +320,12 @@ public class GroupFormalDataSyncService {
         values.remove("ID");
         values.remove("DY_JBXX_GROUP_EMPLOYEE_CODE");
         values.put(key, id);
-        for (Map.Entry<String,String> e : params.entrySet()) { String column = e.getKey(); if ("ID".equals(column) || "type".equals(column)) continue; if (member && "DY_JBXX_GROUP_EMPLOYEE_CODE".equals(column)) continue; if (column.matches("[A-Z][A-Z0-9_]{1,63}")) values.put(column, e.getValue()); }
+        List<String> allowedColumns = java.util.Arrays.asList(member ? MEMBER_EXPORT_FIELDS : ORG_EXPORT_FIELDS);
+        for (Map.Entry<String,String> e : params.entrySet()) {
+            String column = e.getKey();
+            if ("ID".equals(column) || "type".equals(column) || !allowedColumns.contains(column)) continue;
+            values.put(column, e.getValue());
+        }
         if (member && values.get("DY_PARTY_ORGANIZATION_UNIQUE_ID") == null) throw new IllegalArgumentException("新增党员必须指定党组织");
         normalizeFormalTypes(values, member);
         if (member) { applyMemberDefaults(values, id); } else { applyOrganizationDefaults(values); }
@@ -311,18 +370,22 @@ public class GroupFormalDataSyncService {
     }
 
     public int physicalDelete(String type, String id, HttpServletRequest request) {
-        boolean member = "member".equalsIgnoreCase(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID";
-        if (!member) { jdbcTemplate.update("delete from " + MEMBER_TABLE + " where DY_PARTY_ORGANIZATION_UNIQUE_ID=?", id); }
+        boolean member = isMemberType(type); String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID";
         int count = jdbcTemplate.update("delete from " + (member ? MEMBER_TABLE : ORG_TABLE) + " where " + key + "=?", id);
-        jdbcTemplate.update("delete from DYN_GROUP_SYNC_ID_MAP where TARGET_KEY=?", id); return count;
+        // Keep the organization mapping so a later sync can restore the same organization ID.
+        if (member) { jdbcTemplate.update("delete from DYN_GROUP_SYNC_ID_MAP where TARGET_KEY=?", id); }
+        return count;
     }
     public int physicalDeleteBatch(String type, String ids, HttpServletRequest request) { int n=0; if (ids != null) for (String id : ids.split(",")) if (id.trim().length()>0) n += physicalDelete(type,id.trim(),request); return n; }
-    public List<Map<String,Object>> logs(String orgIdentity) { return jdbcTemplate.queryForList("select * from DYN_GROUP_SYNC_LOG order by BATCH_START_TIME desc"); }
+    public List<Map<String,Object>> logs(String orgIdentity) {
+        return jdbcTemplate.queryForList("select * from DYN_GROUP_SYNC_LOG where ORG_IDENTITY=? order by BATCH_START_TIME desc",
+                orgIdentity);
+    }
 
     /** Keeps the original ZIP/XLSX workflow while exposing only formal-table columns. */
     public byte[] exportZip(String type, String ids, String keyword, String status) throws IOException {
         ensureFormalSchemaReady();
-        boolean member = "member".equalsIgnoreCase(type);
+        boolean member = isMemberType(type);
         String table = member ? MEMBER_TABLE : ORG_TABLE;
         String key = member ? "RYJBXX_GROUP_EMPLOYEE_COPE" : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID";
         String name = member ? "DY_NAME" : "DZZ_PARTY_ORGANIZATION_FULL_NAME";
@@ -339,21 +402,46 @@ public class GroupFormalDataSyncService {
             Map<String,List<Map<String,Object>>> grouped = new HashMap<String,List<Map<String,Object>>>();
             for (Map<String,Object> row : rows) { String org = text(row.get("DY_PARTY_ORGANIZATION_UNIQUE_ID")); List<Map<String,Object>> group = grouped.get(org); if (group == null) { group = new ArrayList<Map<String,Object>>(); grouped.put(org, group); } group.add(row); }
             for (Map.Entry<String,List<Map<String,Object>>> entry : grouped.entrySet()) {
-                Map<String,Object> org = jdbcTemplate.queryForMap("select * from " + ORG_TABLE + " where DZZ_PARTY_ORGANIZATION_UNIQUE_ID=?", entry.getKey());
-                writeExportWorkbook(zip, entryNames, org, entry.getValue(), "党员数据");
+                List<Map<String,Object>> org = jdbcTemplate.queryForList("select * from " + ORG_TABLE + " where DZZ_PARTY_ORGANIZATION_UNIQUE_ID=?", entry.getKey());
+                writeExportWorkbook(zip, entryNames, org.isEmpty() ? null : org.get(0), entry.getValue(), "党员数据");
             }
         } else {
             for (Map<String,Object> org : rows) {
                 List<Map<String,Object>> members = jdbcTemplate.queryForList("select * from " + MEMBER_TABLE + " where DY_PARTY_ORGANIZATION_UNIQUE_ID=? order by RYJBXX_GROUP_EMPLOYEE_COPE", text(org.get("DZZ_PARTY_ORGANIZATION_UNIQUE_ID")));
                 writeExportWorkbook(zip, entryNames, org, members, "集团党建数据");
             }
+            if (StringUtils.isBlank(ids) && StringUtils.isBlank(keyword)) {
+                List<Map<String,Object>> unassigned = jdbcTemplate.queryForList("select m.* from " + MEMBER_TABLE
+                        + " m where not exists (select 1 from " + ORG_TABLE
+                        + " o where o.DZZ_PARTY_ORGANIZATION_UNIQUE_ID=m.DY_PARTY_ORGANIZATION_UNIQUE_ID)"
+                        + " order by m." + MEMBER_KEY);
+                if (!unassigned.isEmpty()) {
+                    writeExportWorkbook(zip, entryNames, null, unassigned, "党员数据");
+                }
+            }
         }
         zip.finish(); zip.close(); return out.toByteArray();
     }
 
     private void writeExportWorkbook(ZipOutputStream zip, Set<String> names, Map<String,Object> org, List<Map<String,Object>> members, String suffix) throws IOException {
-        String base = text(org.get("DZZ_PARTY_ORGANIZATION_SHORT_NAME")); if (base.length() == 0) base = "集团组织"; String entry = "集团党建数据_" + base + "_" + suffix + ".xlsx"; int n=2; while (!names.add(entry)) entry = "集团党建数据_" + base + "_" + n++ + "_" + suffix + ".xlsx";
-        XSSFWorkbook workbook = new XSSFWorkbook(); Sheet os = workbook.createSheet("党组织信息"); writeExportRows(os, ORG_EXPORT_FIELDS, ORG_EXPORT_HEADERS, java.util.Collections.singletonList(org)); Sheet ms = workbook.createSheet("党员信息"); writeExportRows(ms, MEMBER_EXPORT_FIELDS, MEMBER_EXPORT_HEADERS, members); ByteArrayOutputStream bytes = new ByteArrayOutputStream(); workbook.write(bytes); zip.putNextEntry(new ZipEntry(entry)); zip.write(bytes.toByteArray()); zip.closeEntry();
+        String base = org == null ? "待核对归属" : text(org.get("DZZ_PARTY_ORGANIZATION_SHORT_NAME"));
+        if (base.isEmpty()) { base = "集团组织"; }
+        String entry = "集团党建数据_" + base + "_" + suffix + ".xlsx";
+        int n = 2;
+        while (!names.add(entry)) { entry = "集团党建数据_" + base + "_" + n++ + "_" + suffix + ".xlsx"; }
+        XSSFWorkbook workbook = new XSSFWorkbook();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try {
+            writeExportRows(workbook.createSheet("党组织信息"), ORG_EXPORT_FIELDS, ORG_EXPORT_HEADERS,
+                    org == null ? Collections.emptyList() : Collections.singletonList(org));
+            writeExportRows(workbook.createSheet("党员信息"), MEMBER_EXPORT_FIELDS, MEMBER_EXPORT_HEADERS, members);
+            workbook.write(bytes);
+        } finally {
+            workbook.getPackage().revert();
+        }
+        zip.putNextEntry(new ZipEntry(entry));
+        bytes.writeTo(zip);
+        zip.closeEntry();
     }
 
     private void writeExportRows(Sheet sheet, String[] fields, String[] headers, List<Map<String,Object>> rows) {
@@ -363,7 +451,12 @@ public class GroupFormalDataSyncService {
 
     private String exportValue(String field, Object value) {
         if (value == null) return "";
-        if (field.endsWith("_DATE") || field.endsWith("_TIMESTAMP")) {
+        if (field.endsWith("_TIMESTAMP")) {
+            if (value instanceof java.util.Date) return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format((java.util.Date)value);
+            String text = String.valueOf(value);
+            return text.length() >= 19 ? text.substring(0, 19) : text;
+        }
+        if (field.endsWith("_DATE")) {
             if (value instanceof java.util.Date) return new SimpleDateFormat("yyyy-MM-dd").format((java.util.Date)value);
             String text = String.valueOf(value); return text.length() >= 10 ? text.substring(0, 10) : text;
         }
@@ -382,9 +475,18 @@ public class GroupFormalDataSyncService {
             while ((entry = zin.getNextEntry()) != null) { if (entry.isDirectory() || !entry.getName().toLowerCase().endsWith(".xlsx")) continue; ByteArrayOutputStream b = new ByteArrayOutputStream(); int n; while ((n=zin.read(buf)) >= 0) b.write(buf,0,n); workbooks.add(b.toByteArray()); names.add(entry.getName()); } zin.close();
         } else { ByteArrayOutputStream b = new ByteArrayOutputStream(); InputStream in=file.getInputStream(); byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>=0)b.write(buf,0,n); in.close(); workbooks.add(b.toByteArray()); names.add(filename); }
         int imported=0; List<String> errors=new ArrayList<String>();
+        TransactionTemplate fileTransaction = new TransactionTemplate(transactionManager);
+        fileTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         for (int i=0;i<workbooks.size();i++) {
+            byte[] workbook = workbooks.get(i);
             try {
-                imported += importWorkbook(workbooks.get(i), names.get(i), remoteIp);
+                imported += fileTransaction.execute(status -> {
+                    try {
+                        return importWorkbook(workbook);
+                    } catch (IOException ex) {
+                        throw new IllegalArgumentException("无法读取 Excel 文件", ex);
+                    }
+                });
             } catch (Exception ex) {
                 String errorId = java.util.UUID.randomUUID().toString().replace("-", "");
                 LOGGER.error("[GROUP_SYNC_IMPORT] import failed, errorId=" + errorId + ", file=" + names.get(i), ex);
@@ -394,9 +496,57 @@ public class GroupFormalDataSyncService {
         Map<String,Object> result=new HashMap<String,Object>(); result.put("files", workbooks.size()); result.put("imported", imported); result.put("failedFiles", errors.size()); result.put("errors", errors); return result;
     }
 
-    private int importWorkbook(byte[] bytes, String filename, String remoteIp) throws Exception {
-        XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes)); int count=0;
-        try { for (int s=0;s<workbook.getNumberOfSheets();s++) { Sheet sheet=workbook.getSheetAt(s); String type=sheet.getSheetName().contains("党员") ? "member" : (sheet.getSheetName().contains("组织") ? "organization" : null); if (type==null) continue; Row header=sheet.getRow(0); if(header==null) continue; Map<String,Integer> columns=new HashMap<String,Integer>(); for(int c=0;c<header.getLastCellNum();c++) columns.put(new DataFormatter().formatCellValue(header.getCell(c)).trim().toUpperCase(), c); String[] fields="member".equals(type)?MEMBER_EXPORT_FIELDS:ORG_EXPORT_FIELDS; String[] headers="member".equals(type)?MEMBER_EXPORT_HEADERS:ORG_EXPORT_HEADERS; for(int r=1;r<=sheet.getLastRowNum();r++){ Row row=sheet.getRow(r); if(row==null) continue; Map<String,String> params=new HashMap<String,String>(); DataFormatter f=new DataFormatter(); for(int i=0;i<fields.length;i++){ Integer c=columns.get(fields[i]); if(c==null) c=columns.get(headers[i].toUpperCase()); if(c!=null && row.getCell(c)!=null) params.put(fields[i],importCellText(row.getCell(c),fields[i],f)); } String id="member".equals(type)?params.get("RYJBXX_GROUP_EMPLOYEE_COPE"):params.get("DZZ_PARTY_ORGANIZATION_UNIQUE_ID"); if(StringUtils.isBlank(id)) throw new IllegalArgumentException("缺少正式表主键"); params.put("ID",id); save(type,params,null); count++; } } } finally { } return count;
+    private int importWorkbook(byte[] bytes) throws IOException {
+        XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes));
+        DataFormatter formatter = new DataFormatter();
+        int count = 0;
+        try {
+            for (int s = 0; s < workbook.getNumberOfSheets(); s++) {
+                Sheet sheet = workbook.getSheetAt(s);
+                boolean member = sheet.getSheetName().contains("党员");
+                Row header = sheet.getRow(0);
+                if (header == null || (!member && !sheet.getSheetName().contains("组织"))) {
+                    continue;
+                }
+                Map<String, Integer> columns = new HashMap<String, Integer>();
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    columns.put(formatter.formatCellValue(header.getCell(c)).trim().toUpperCase(), c);
+                }
+                String[] fields = member ? MEMBER_EXPORT_FIELDS : ORG_EXPORT_FIELDS;
+                String[] headers = member ? MEMBER_EXPORT_HEADERS : ORG_EXPORT_HEADERS;
+                for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                    Row row = sheet.getRow(r);
+                    if (row == null) {
+                        continue;
+                    }
+                    try {
+                        Map<String, String> params = new HashMap<String, String>();
+                        for (int i = 0; i < fields.length; i++) {
+                            Integer column = columns.get(fields[i]);
+                            if (column == null) {
+                                column = columns.get(headers[i].toUpperCase());
+                            }
+                            if (column != null && row.getCell(column) != null) {
+                                params.put(fields[i], importCellText(row.getCell(column), fields[i], formatter));
+                            }
+                        }
+                        String id = params.get(member ? MEMBER_KEY : "DZZ_PARTY_ORGANIZATION_UNIQUE_ID");
+                        if (StringUtils.isBlank(id)) {
+                            throw new IllegalArgumentException("缺少正式表主键");
+                        }
+                        params.put("ID", id);
+                        save(member ? "member" : "organization", params, null);
+                        count++;
+                    } catch (RuntimeException ex) {
+                        throw new IllegalArgumentException(sheet.getSheetName() + "第 " + (r + 1) + " 行："
+                                + StringUtils.defaultIfBlank(ex.getMessage(), "导入失败"), ex);
+                    }
+                }
+            }
+            return count;
+        } finally {
+            workbook.getPackage().revert();
+        }
     }
 
     private String importCellText(Cell cell, String field, DataFormatter formatter) {
@@ -426,6 +576,10 @@ public class GroupFormalDataSyncService {
         return jdbcTemplate.queryForList(sql, updatedAfter == null ? new Object[] { orgIdentity } : new Object[] { orgIdentity, updatedAfter });
     }
     private String since(Date d, String alias) { return d == null ? "" : " and " + alias + ".LAST_UPDATE_DATE>?"; }
+    private String partyGroup(String alias) {
+        return "nvl(" + alias + ".ATTRIBUTE_01,'-') in ('0','5','党小组')"
+                + " or nvl(" + alias + ".PARTY_NAME,'-') like '%党小组%'";
+    }
     private Map<String, Object> organization(Map<String, Object> s, String key, String parent) {
         Map<String, Object> t = new HashMap<String, Object>(); t.put("DZZ_PARTY_ORGANIZATION_UNIQUE_ID", key); t.put("DZZ_COMPANY_NAME", DEFAULT_COMPANY_NAME); t.put("DZZ_UPPER_PARTY_ORGANIZATION_UNIQUE_ID", parent); t.put("DZZ_PARTY_ORGANIZATION_ENCODING", DEFAULT_ORGANIZATION_ENCODING); t.put("DZZ_PARTY_ORGANIZATION_FULL_NAME", text(s.get("PARTY_NAME"))); t.put("DZZ_PARTY_ORGANIZATION_SHORT_NAME", text(s.get("PARTY_NAME"))); t.put("DZZ_PARTY_ORGANIZATION_CATEGORY", text(s.get("ATTRIBUTE_01"))); t.put("DZZ_PARTY_ORGANIZATION_ESTABLISHMENT_DATE", organizationEstablishmentDate(text(s.get("ID")))); t.put("DZZ_PARTY_ORGANIZATION_MEMBER_COUNT", s.get("MEMBER_COUNT")); t.put("DZZ_PARTY_ORGANIZATION_CONTACT_EMPLOYEE_CODE", text(s.get("CONTACT_EMPLOYEE_CODE"))); t.put("DZZ_PARTY_ORGANIZATION_CONTACT_NAME", text(s.get("CONTACT_NAME"))); t.put("DZZ_PARTY_ORGANIZATION_CONTACT_MOBILE", text(s.get("CONTACT_MOBILE"))); t.put("DZZ_PARTY_ORGANIZATION_UNIT_SITUATION", DEFAULT_UNIT_SITUATION); t.put("DZZ_PARTY_ORGANIZATION_ADMINISTRATIVE_AREA", DEFAULT_ADMINISTRATIVE_AREA); t.put("DZZ_DISPLAY_ORDER", s.get("TREE_SORT")); t.put("DZZ_UPPER_PARTY_ORGANIZATION_FULL_NAME", DEFAULT_APPROVING_ORGANIZATION_NAME); t.put("DZZ_DELETE_FLAG", "0"); t.put("DZZ_UPDATE_TIMESTAMP", s.get("LAST_UPDATE_DATE")); t.put("DZZ_PARTY_BRANCH_STANDARDIZATION_CATEGORY", text(s.get("ATTRIBUTE_04"))); t.put("DZZ_OPERATING_PARTY_ORGANIZATION", DEFAULT_COMPANY_NAME); return t;
     }
@@ -564,9 +718,7 @@ public class GroupFormalDataSyncService {
     private void upsert(String table, String key, Map<String, Object> values) {
         List<String> columns = new ArrayList<String>(values.keySet());
         List<String> updateColumns = new ArrayList<String>();
-        List<Object> insertValues = new ArrayList<Object>();
         for (String column : columns) {
-            insertValues.add(values.get(column));
             if (!column.equals(key)) { updateColumns.add(column); }
         }
         StringBuilder set = new StringBuilder();
@@ -579,16 +731,29 @@ public class GroupFormalDataSyncService {
         updateValues.add(values.get(key));
         int count = jdbcTemplate.update("update " + table + " set " + set + " where " + key + "=?", updateValues.toArray());
         if (count == 0) {
-            StringBuilder placeholders = new StringBuilder();
-            for (int i = 0; i < columns.size(); i++) { if (i > 0) { placeholders.append(","); } placeholders.append("?"); }
-            jdbcTemplate.update("insert into " + table + " (" + join(columns, ",") + ") values (" + placeholders + ")", insertValues.toArray());
+            insert(table, columns, values);
         }
+    }
+    private void insert(String table, List<String> columns, Map<String, Object> values) {
+        List<String> placeholders = new ArrayList<String>();
+        List<Object> arguments = new ArrayList<Object>();
+        for (String column : columns) {
+            placeholders.add("?");
+            arguments.add(values.get(column));
+        }
+        jdbcTemplate.update("insert into " + table + " (" + join(columns, ",") + ") values ("
+                + join(placeholders, ",") + ")", arguments.toArray());
     }
     private void mapSource(String org, String st, String sid, String tt, String tk, String user, String ip) { jdbcTemplate.update("delete from DYN_GROUP_SYNC_ID_MAP where ORG_IDENTITY=? and SOURCE_TABLE=? and SOURCE_ID=?", org, st, sid); jdbcTemplate.update("insert into DYN_GROUP_SYNC_ID_MAP (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,SOURCE_TABLE,SOURCE_ID,TARGET_TABLE,TARGET_KEY) values (?,?,?,?,?,?,?,?,?,?,?,?)", java.util.UUID.randomUUID().toString().replace("-", ""), user, new Date(), user, new Date(), ip, 1, org, st, sid, tt, tk); }
     private String findMapped(String org, String sourceTable, String sourceId) { if (sourceId == null || sourceId.length() == 0) { return ""; } List<Map<String, Object>> rows = jdbcTemplate.queryForList("select TARGET_KEY from DYN_GROUP_SYNC_ID_MAP where ORG_IDENTITY=? and SOURCE_TABLE=? and SOURCE_ID=?", org, sourceTable, sourceId); return rows.isEmpty() ? "" : text(rows.get(0).get("TARGET_KEY")); }
     private void reject(String batch, String st, String sid, String msg, String org, String ip) { jdbcTemplate.update("insert into DYN_GROUP_SYNC_REJECT (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,BATCH_ID,SOURCE_TABLE,SOURCE_ID,REASON_CODE,DETAIL_MESSAGE) values (?,?,?,?,?,?,?,?,?,?,?,?,?)", java.util.UUID.randomUUID().toString().replace("-", ""), "GROUP_SYNC", new Date(), "GROUP_SYNC", new Date(), ip, 1, org, batch, st, sid, "VALIDATION", msg == null ? "" : msg); }
     private void logAccess(String ip, String type) { jdbcTemplate.update("insert into DYN_GROUP_SYNC_LOG (ID,CREATED_BY,CREATION_DATE,LAST_UPDATED_BY,LAST_UPDATE_DATE,LAST_UPDATE_IP,VERSION,ORG_IDENTITY,BATCH_START_TIME,STATUS,TRIGGER_TYPE,EXECUTOR_ID,CALL_IP,ERROR_MESSAGE) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", java.util.UUID.randomUUID().toString().replace("-", ""), "REST", new Date(), "REST", new Date(), ip, 1, "REST", new Date(), "READ", type, "REST", ip, ""); }
     private String require(String v, String label) { if (v == null || v.trim().length() == 0) throw new IllegalArgumentException(label + "为空"); return v; }
+    private boolean isMemberType(String type) {
+        if ("member".equalsIgnoreCase(type)) return true;
+        if ("organization".equalsIgnoreCase(type)) return false;
+        throw new IllegalArgumentException("type 必须为 member 或 organization");
+    }
     private String text(Object v) { return v == null ? "" : String.valueOf(v); }
     private String yesNo(Object value) { String v = text(value).trim(); return "1".equals(v) || "Y".equalsIgnoreCase(v) || "YES".equalsIgnoreCase(v) || "是".equals(v) ? "是" : "否"; }
     private String join(List<String> v, String sep) { StringBuilder b = new StringBuilder(); for (String s : v) { if (b.length() > 0) b.append(sep); b.append(s); } return b.toString(); }

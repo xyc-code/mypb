@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="avicit.pb.partyscore.dao.PartyScorePermissionMapper">
+    <select id="selectVisibleScoreItemIds" resultType="string">
+        select DYN_PARTY_SCORE_ITEM.ID from DYN_PARTY_SCORE_ITEM where 1=1
+    </select>
+    <select id="selectVisibleSelfScoreItemIds" resultType="string">
+        select DYN_PARTY_SCORE_ITEM.ID from DYN_PARTY_SCORE_ITEM where DYN_PARTY_SCORE_ITEM.SOURCE_TYPE='SELF'
+    </select>
+    <select id="selectVisibleAnnualScoreItemIds" resultType="string">
+        select DYN_PARTY_SCORE_ITEM.ID from DYN_PARTY_SCORE_ITEM where DYN_PARTY_SCORE_ITEM.RESULT_CODE='APPROVED'
+    </select>
+</mapper>
