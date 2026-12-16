@@ -66,8 +66,9 @@
     }
 
     function closeDialog() {
-        if (window.parent === window || !window.parent.layer) return false;
-        var index = window.parent.layer.getFrameIndex(window.name);
+        var frame = window.frameElement;
+        if (!frame || !/^layui-layer-iframe\d+$/.test(frame.id) || !window.parent.layer) return false;
+        var index = window.parent.layer.getFrameIndex(frame.name);
         if (index == null) return false;
         window.parent.layer.close(index);
         return true;
@@ -450,6 +451,16 @@
         var rows = JSON.parse($('#score-original-items').text() || '[]');
         var security = JSON.parse($('#score-field-rules').text() || '{}');
         var source = form.attr('data-source') || (rows[0] && rows[0].SOURCE_TYPE) || 'OFFICE';
+        var listUrl = root + (source === 'SELF' ? 'selfManage' : 'manage');
+        function returnToList() {
+            var frame = window.frameElement;
+            var list = '.pb-party-score[data-mode="manage"][data-source="' + source + '"]';
+            if (frame && $(frame.ownerDocument.body).is(list) && closeDialog()) return;
+            window.location.replace(listUrl);
+        }
+        if (form.attr('data-native') === 'true' && window.flowUtils) {
+            flowUtils.closeWindowOnDialog = returnToList;
+        }
         var admin = form.attr('data-admin') === 'true';
         var applicantGrants;
         var detailGrid = $('#score-item-grid');
@@ -458,10 +469,24 @@
         var partyIndex = {};
         var levels = [];
         var loaded = false;
+        var invalidCells = new Map();
+        var optionsReady = $.Deferred();
+        form.one('party-score-launch-submit', function (event, submit) {
+            optionsReady.done(function () { submit.clickBut(); });
+        });
 
         function configured(field) { return security['DYN_PARTY_SCORE_ITEM__' + field]; }
         function visible(field) { return !configured(field) || Number(configured(field).accessibility) !== 0; }
         function editable(field) { return draft || (visible(field) && configured(field) && Number(configured(field).operability) === 1); }
+        function nodeRequires(rule) {
+            return rule && Number(rule.accessibility) !== 0
+                && Number(rule.operability) === 1 && Number(rule.required) === 1;
+        }
+        function requiredColumn(field, mode) {
+            if (field === 'REVIEW_DECISION') return review;
+            if (mode === 'submit') return nodeRequires(configured(field));
+            return field === 'RULE_ID' || field === 'POINTS' || field === 'PARTY_ID';
+        }
 
         var columns = [
             ['PARTY_ID', '基层党组织', 150], ['RULE_ID', '计分依据', 225],
@@ -472,21 +497,32 @@
         if (source === 'SELF') columns.shift();
         if (form.attr('data-link') === 'true') columns.push(['LINK_REPORT_ID', '关联已有申报', 150]);
         var review = form.attr('data-review') === 'true';
-        if (source === 'SELF' || review || rows.some(function (row) { return row.REVIEW_DECISION != null; })) {
+        if (source === 'SELF' || rows.some(function (row) {
+            return !Number(row.DEDUCTION) && (review || row.REVIEW_DECISION != null);
+        })) {
             columns.push(['REVIEW_DECISION', '是否同意', 90]);
         }
         var fields = columns.map(function (column) { return column[0]; });
         var pageSize = source === 'OFFICE' ? 10 : 10000;
+        var header = draft ? ['#score-form-year'].concat(admin ? ['#score-applicant'] : [],
+            source === 'SELF' ? ['#score-party'] : ['#score-department'])
+            : nodeRequires(security['score-form-year']) ? ['#score-form-year'] : [];
+        header.forEach(function (selector) {
+            form.find(selector).attr('aria-required', 'true');
+        });
         detailGrid.jqGrid({
             datatype: 'local', styleUI: 'Bootstrap', autoencode: true, altRows: true,
             height: source === 'OFFICE' ? 'auto' : 150, rowNum: pageSize, pager: '#score-item-pager', pagerpos: 'left', viewrecords: true,
             gridComplete: renderPage,
             toolbar: [draft, 'top'], multiselect: draft, multiboxonly: true, autowidth: true, scrollOffset: 20,
             colModel: columns.map(function (column) {
-                return {name: column[0], label: column[1], width: column[2], align: column[0] === 'POINTS' ? 'center' : 'left',
+                return {name: column[0], label: column[1],
+                    width: column[2], align: column[0] === 'POINTS' ? 'center' : 'left',
                     hidden: !visible(column[0]), sortable: false};
             })
         });
+        var emptyDetails = $('<div class="has-error"><p class="help-block">请添加计分明细</p></div>')
+            .hide().appendTo('#score-item-control');
         if (draft) $('#score-item-toolbar').appendTo('#t_score-item-grid');
         function resizeDetail() {
             var width = $('#score-item-control').width();
@@ -508,6 +544,57 @@
         function setApplicant(field, id, name) {
             form.find('[name="' + field + '"]').val(id || '');
             $('#score-' + field).val(name || '');
+            if (id) markMissing($('#score-' + field), false);
+        }
+
+        function markMissing(element, missing) {
+            element.attr('aria-invalid', missing ? 'true' : null);
+            if (element.is('td')) {
+                element.toggleClass('has-error', missing).find('.form-control').toggleClass('error', missing);
+            } else {
+                element.toggleClass('error', missing);
+                element.closest('td').toggleClass('has-error', missing);
+            }
+        }
+
+        function markDetailCell(td, row, field) {
+            var invalid = invalidCells.get(row);
+            if (invalid && $.trim(row[field]) !== '') invalid.delete(field);
+            markMissing(td, !!invalid && invalid.has(field));
+        }
+
+        function validateFields(mode) {
+            invalidCells.clear();
+            var first;
+            header.forEach(function (selector) {
+                var input = form.find(selector);
+                var missing = input.length && $.trim(input.val()) === '';
+                markMissing(input, missing);
+                if (missing && !first) first = input[0];
+            });
+            var empty = !rows.length;
+            emptyDetails.toggle(empty);
+            var rowIndex = -1;
+            var cell;
+            rows.forEach(function (row, index) {
+                var invalid = fields.filter(function (field) {
+                    return visible(field) && requiredColumn(field, mode)
+                        && (field !== 'REVIEW_DECISION' || !Number(row.DEDUCTION)) && $.trim(row[field]) === '';
+                });
+                if (!invalid.length) return;
+                invalidCells.set(row, new Set(invalid));
+                if (rowIndex < 0) {
+                    rowIndex = index;
+                    cell = invalid[0];
+                }
+            });
+            if (empty || rowIndex >= 0) {
+                render(rowIndex < 0 ? 1 : Math.floor(rowIndex / pageSize) + 1);
+                if (!first) first = empty ? emptyDetails[0]
+                    : detailGrid.find('#score-item-' + rowIndex + ' td[aria-describedby="score-item-grid_' + cell + '"]')[0];
+            }
+            if (first) first.scrollIntoView({block: 'nearest', inline: 'nearest'});
+            return !empty && !first && rowIndex < 0;
         }
 
         function checkRule(row, ruleId, party, done, rejected) {
@@ -680,7 +767,9 @@
                                 .append(new Option('请选择', ''), new Option('同意', '1'), new Option('不同意', '0'));
                             decision.val(value == null ? '' : String(value)).appendTo(td).on('change', function () {
                                 row.REVIEW_DECISION = decision.val();
+                                markDetailCell(td, row, field);
                             });
+                            markDetailCell(td, row, field);
                         } else if (value != null) td.text(Number(value) ? '同意' : '不同意');
                         else if (source === 'SELF' && row.RESULT_CODE === 'APPROVED') td.text('同意');
                         else if (source === 'SELF' && row.RESULT_CODE === 'REJECTED') td.text('不同意');
@@ -711,13 +800,14 @@
                         td.css({'white-space':'pre-wrap','overflow-wrap':'anywhere'});
                         var basis = row.BASIS || (ruleIndex[row.RULE_ID] || {}).BASIS || '';
                         if (editable(field)) {
-                            $('<button type="button" class="btn btn-link btn-xs" aria-label="选择计分依据">')
+                            $('<button type="button" class="btn btn-link btn-xs control-label" aria-label="选择计分依据">')
                                 .css({'white-space':'inherit','text-align':'left','max-width':'100%','overflow-wrap':'inherit'})
                                 .text(basis || '选择计分依据').appendTo(td).on('click', function (event) {
                                     event.stopPropagation();
                                     chooseRule(row);
                                 });
                         } else td.text(basis);
+                        markDetailCell(td, row, field);
                         return;
                     }
                     if (editable(field)) {
@@ -738,9 +828,11 @@
                                                 row.PARTY_ID = id;
                                                 row.PARTY_NAME = name;
                                                 partyName.val(name);
+                                                markDetailCell(td, row, field);
                                             });
                                         });
                                     }));
+                            markDetailCell(td, row, field);
                             return;
                         } else if (field === 'ITEM_NOTE') {
                             control = $('<textarea rows="2" wrap="soft" maxlength="500" aria-label="积分说明">')
@@ -755,8 +847,10 @@
                             options(control, levels, '', '', row.AWARD_LEVEL);
                         }
                         control.appendTo(td);
+                        markDetailCell(td, row, field);
                         control.on('change input', function () {
                             row[field] = control.val();
+                            markDetailCell(td, row, field);
                         });
                     } else {
                         var value = row[field];
@@ -781,33 +875,41 @@
             if (draft && !rows.length) rows.push({});
             render();
             loaded = true;
+            optionsReady.resolve();
         });
         $('#score-add-row').on('click', function () {
             if (!loaded) return;
             rows.push({});
+            emptyDetails.hide();
             render(Math.ceil(rows.length / pageSize));
         });
         $('#score-remove-row').on('click', function () {
             var selected = detailGrid.jqGrid('getGridParam', 'selarrrow');
             if (!selected.length) return layer.msg('请选择要删除的明细');
-            rows = rows.filter(function (_, index) { return selected.indexOf('score-item-' + index) === -1; });
+            rows = rows.filter(function (row, index) {
+                if (selected.indexOf('score-item-' + index) === -1) return true;
+                invalidCells.delete(row);
+                return false;
+            });
             render();
         });
         $('#score-submit').on('click', function () {
-            if (!loaded || this.disabled) return;
+            if (!loaded || this.disabled || !validateFields('launch')) return;
             var button = $(this).prop('disabled', true);
             var data = {id: form.find('[name=ID]').val(), source: source, year: $('#score-form-year').val(), items: JSON.stringify(rows)};
             if (admin) ['applicant', 'party', 'department'].forEach(function (field) { data[field] = form.find('[name="' + field + '"]').val(); });
             request('launch', data, function (result) {
                 if (result.taskUrl) {
-                    window.location.href = result.taskUrl.replace(/&amp;/g, '&');
-                    return;
+                    var taskUrl = result.taskUrl.replace(/&amp;/g, '&');
+                    window.location.replace(taskUrl + (taskUrl.indexOf('?') === -1 ? '?' : '&') + 'scoreLaunch=1');
+                } else {
+                    returnToList();
                 }
-                if (!closeDialog()) window.location.href = root + (source === 'SELF' ? 'selfManage' : 'manage');
             }, true).always(function () { button.prop('disabled', false); });
         });
-        form.on('party-score-save-task', function (event, callback) {
+        form.on('party-score-save-task', function (event, callback, submitting) {
             if (!loaded) return layer.msg('请等待表单加载完成');
+            if (submitting && !validateFields('submit')) return;
             var task = form.find('[name=taskId]').val();
             if (!task) return;
             var data = {id: form.find('[name=ID]').val(), taskId: task};

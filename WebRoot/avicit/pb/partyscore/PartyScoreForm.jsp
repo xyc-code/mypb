@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="static/css/platform/eform/eformcss.min.css?v=${jsversion}">
 <link rel="stylesheet" href="static/h5/jquery-ui-1.9.2.custom/css/base/jquery-ui-1.9.2.custom.css?v=${jsversion}">
 <link rel="stylesheet" href="avicit/platform6/eform/formdesign/css/tinymce-content/default.css">
-<link rel="stylesheet" href="avicit/pb/partyscore/score-rule-picker.css?v=20261209-7">
+<link rel="stylesheet" href="avicit/pb/partyscore/score-rule-picker.css?v=20261211-4">
 <style>
 .pb-party-score #score-item-grid tr.jqgrow > td { padding: 2px 6px; }
 .pb-party-score #score-item-grid textarea { height: 34px; padding: 2px 6px; line-height: 14px; }
@@ -101,14 +101,14 @@
 </c:if>
 </c:otherwise></c:choose>
 <jsp:include page="/avicit/platform6/h5component/common/h5uiinclude-js.jsp"><jsp:param name="importlibs" value="common,table,form"/></jsp:include>
-<script src="avicit/pb/partyscore/party-score.js?v=20261209-12"></script>
+<script src="avicit/pb/partyscore/party-score.js?v=20261211-7"></script>
 <c:if test="${nativeFlow and empty error}">
 <script src="avicit/platform6/bpmreform/bpmbusiness/include2/common/js/jquery.dragsort-0.5.2.min.js"></script>
 <script src="avicit/platform6/bpmreform/bpmbusiness/include2/common/js/nav.js"></script>
 <script src="avicit/platform6/bpmreform/bpmbusiness/include2/common/js/main.js"></script>
 <script src="static/h5/timeliner/js/timeliner.js"></script>
 <script src="avicit/platform6/bpmreform/bpmcommon/flowUtils.js"></script>
-<script src="avicit/platform6/bpmreform/bpmbusiness/include2/src/buttons/CommonActor.js"></script>
+<script src="avicit/platform6/bpmreform/bpmbusiness/include2/src/buttons/CommonActor.js?v=20261211-3"></script>
 <script src="avicit/platform6/bpmreform/bpmbusiness/include2/src/buttons/BpmActor.js"></script>
 <script src="avicit/platform6/bpmreform/bpmbusiness/include2/src/FlowEditor.js"></script>
 <script>
@@ -123,14 +123,44 @@ $(function () {
     PartyScoreBusiness.prototype.constructor = PartyScoreBusiness;
     PartyScoreBusiness.prototype.initFormData = function () {};
     PartyScoreBusiness.prototype.isAutoSave = false;
+    PartyScoreBusiness.prototype.afterInit = function () {
+        if (flowUtils.getUrlQuery('scoreLaunch') === '1') {
+            form.trigger('party-score-launch-submit', [this.flowEditor.bpmSubmit]);
+        }
+    };
     PartyScoreBusiness.prototype.save = function (callback) {
         form.trigger('party-score-save-task', [callback]);
     };
+    function selectOfficeHandler(data, submit) {
+        avicAjax.ajax({
+            url: 'platform/bpm/business/getActJsonInfo2',
+            type: 'POST',
+            dataType: 'JSON',
+            data: {
+                procinstDbid: data.procinstDbid, executionId: data.executionId, taskId: data.taskId,
+                outcome: data.name, targetActivityName: data.targetActivityName, type: data.event
+            },
+            success: function (result) {
+                if (flowUtils.notNull(result.error)) return flowUtils.error(result.error);
+                var model = result.taskUserSelect;
+                var office = model && (model.nextTask || []).filter(function (node) {
+                    return node.currentActivityAttr.activityName === 'taskOffice';
+                })[0];
+                if (!office) return flowUtils.error('当前流程未返回党建室确认节点');
+                office.currentActivityAttr.isSelectUser = 'yes';
+                office.currentActivityAttr.userSelectType = 'manual';
+                new CommonActor(data, model, submit).open();
+            }
+        });
+    }
     PartyScoreBusiness.prototype.beforeSubmit = function (data) {
         var submit = this.flowEditor.bpmSubmit;
         form.trigger('party-score-save-task', [function () {
-            submit.validIdeasBySelf('1', function () { submit.executeBack(data); });
-        }]);
+            submit.validIdeasBySelf('1', function () {
+                if (data.targetActivityName === 'taskOffice') selectOfficeHandler(data, submit);
+                else submit.executeBack(data);
+            });
+        }, true]);
         return false;
     };
     var flow = new FlowEditor(new PartyScoreBusiness());

@@ -20,14 +20,8 @@ public class ScoreIndicators {
     @Autowired private ScoreAccess access;
     @Autowired private ScoreService scores;
 
-    private String admin(HttpServletRequest request) {
-        String user = access.user(request);
-        require(access.role(user, "平台管理员"), "仅平台管理员可维护指标");
-        return user;
-    }
-
     Map<String, Object> data(HttpServletRequest request) {
-        admin(request);
+        access.user(request);
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, Object>> rules = jdbc.queryForList("select * from " + RULE + " order by SORT_NO,ID");
         rules.forEach(rule -> rule.put("DEFAULT_POINTS", defaultPoints(rule)));
@@ -46,7 +40,7 @@ public class ScoreIndicators {
 
     @Transactional
     public String save(Map<String, Object> input, HttpServletRequest request) {
-        String user = admin(request);
+        String user = access.user(request);
         String ruleId = text(input.get("ID"));
         boolean add = ruleId.isEmpty();
         Map<String, Object> previous = Collections.emptyMap();
@@ -98,14 +92,14 @@ public class ScoreIndicators {
 
     @Transactional
     public void toggle(String ruleId, boolean enabled, HttpServletRequest request) {
-        String user = admin(request);
+        String user = access.user(request);
         require(jdbc.update("update " + RULE + " set ENABLED=?" + UPDATE + " where ID=?",
                 enabled ? 1 : 0, user, SessionHelper.getClientIp(request), ruleId) == 1, "指标不存在");
     }
 
     @Transactional
     public void delete(String ruleId, HttpServletRequest request) {
-        admin(request);
+        access.user(request);
         scores.one("select ID from " + RULE + " where ID=? for update", "指标不存在", ruleId);
         String inUse = "该指标已有申报记录，请停用指标";
         require(jdbc.queryForObject("select count(*) from " + ITEM + " where RULE_ID=?", Integer.class, ruleId) == 0, inUse);
