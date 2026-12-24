@@ -50,6 +50,6 @@
 </main>
 <dialog id="om-drawer" aria-labelledby="om-heading"></dialog>
 <div id="om-notice" role="status" hidden></div>
-<script src="<%=request.getContextPath()%>/static/pb-modern/officemonthly/monthly.js?v=20261216c"></script>
+<script src="<%=request.getContextPath()%>/static/pb-modern/officemonthly/monthly.js?v=20261222a"></script>
 </body>
 </html>

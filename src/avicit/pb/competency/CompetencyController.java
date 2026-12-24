@@ -32,6 +32,10 @@ public class CompetencyController {
     public Map<String,Object> weightsSave(@RequestParam Map<String,String> data,HttpServletRequest r){try{return ok("current",service.saveRule(data,r));}catch(Exception e){return failure(e);}}
     @RequestMapping(value="/batch/save",method=RequestMethod.POST) @ResponseBody
     public Map<String,Object> batchSave(@RequestParam Map<String,String> data,HttpServletRequest r){try{return ok("batch",service.saveBatch(data,r));}catch(Exception e){return failure(e);}}
+    @RequestMapping(value="/batch/delete",method=RequestMethod.POST) @ResponseBody
+    public Map<String,Object> batchDelete(@RequestParam("batchId")String batchId,@RequestParam("version")String version,HttpServletRequest r){
+        try{return ok("deleted",service.deleteBatch(batchId,version,r));}catch(Exception e){return failure(e);}
+    }
     @RequestMapping(value="/refresh",method=RequestMethod.POST) @ResponseBody
     public Map<String,Object> refresh(@RequestParam("batchId")String batchId,HttpServletRequest r){try{return ok("added",service.refresh(batchId,r));}catch(Exception e){return failure(e);}}
     @RequestMapping(value="/overview",method=RequestMethod.GET) @ResponseBody
@@ -45,6 +49,10 @@ public class CompetencyController {
     @RequestMapping(value="/scores/delete",method=RequestMethod.POST) @ResponseBody
     public Map<String,Object> deleteScore(@RequestParam("batchId")String batchId,@RequestParam("id")String id,@RequestParam("version")String version,HttpServletRequest r){
         try{return ok("deleted",service.deleteScore(batchId,id,version,r));}catch(Exception e){return failure(e);}
+    }
+    @RequestMapping(value="/scores/deleteBatch",method=RequestMethod.POST) @ResponseBody
+    public Map<String,Object> deleteScores(@RequestParam("batchId")String batchId,@RequestParam("rows")String rows,HttpServletRequest r){
+        try{return ok("deleted",service.deleteScores(batchId,json.readValue(rows,new TypeReference<List<Map<String,Object>>>(){}),r));}catch(Exception e){return failure(e);}
     }
     @RequestMapping(value="/import",method=RequestMethod.POST) @ResponseBody
     public Map<String,Object> importFile(@RequestParam("batchId")String batchId,@RequestParam("file")MultipartFile file,HttpServletRequest r){try(InputStream in=file.getInputStream()){return ok("result",service.importFile(batchId,in,file.getOriginalFilename(),r));}catch(Exception e){return failure(e);}}

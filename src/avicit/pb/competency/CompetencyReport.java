@@ -29,8 +29,8 @@ public final class CompetencyReport {
     }
     @SuppressWarnings("unchecked")
     public static Content personal(Map<String,Object> batch,Map<String,Object> row)throws Exception{
-        require(Boolean.TRUE.equals(row.get("complete")),"五项成绩尚未录齐，暂不能生成正式报告");
         Model model=(Model)row.get("rule");String[] names=model.dimensionNames;
+        require(Boolean.TRUE.equals(row.get("complete")),model.legacy?"五项成绩尚未录齐，暂不能生成正式报告":"暂无可核算成绩，暂不能生成正式报告");
         Content c=new Content();c.title="党支部书记胜任力分析报告（个人版）";c.subtitle=text(batch.get("BATCH_NAME"))+" · "+text(batch.get("EVAL_DATE"));
         Section top=new Section(text(row.get("MEMBER_NAME"))+" · "+text(row.get("PARTY_NAME")));
         top.lines.add("职务："+text(row.get("POST_NAME"))+"　综合得分："+format(row.get("total"))+"分　评价等次："+row.get("level"));c.sections.add(top);
@@ -38,23 +38,24 @@ public final class CompetencyReport {
         Section analysis=new Section("能力分析");List<String> strengths=new ArrayList<String>();for(Integer i:(List<Integer>)row.get("advantages"))strengths.add(names[i]+"（"+format(ds.get(i))+"分）");
         int weak=(Integer)row.get("weakIndex");analysis.lines.add((model.legacy?"相对优势：":"优势维度（最高三项）：")+(strengths.isEmpty()?"暂无达到95分的维度":String.join("、",strengths))+"。");analysis.lines.add("优先关注："+names[weak]+"（"+format(ds.get(weak))+"分），为本次测评相对最低项。"+ (ds.get(weak).compareTo(new BigDecimal("90"))<0?"该项低于90分，应优先补强。":"可作为下一步持续提升方向。"));
         List<BigDecimal> bs=(List<BigDecimal>)row.get("blocks");if(model.legacy)analysis.lines.add("原九维板块表现：三懂 "+format(bs.get(0))+"，三会 "+format(bs.get(1))+"，三过硬 "+format(bs.get(2))+"。");
-        else for(String tag:new String[]{"优势","待提升","短板"}){List<String> items=new ArrayList<String>();for(int i=0;i<ds.size();i++)if(tag.equals(dimensionLabel(ds.get(i))))items.add(names[i]+" "+format(ds.get(i))+"分");analysis.lines.add(tag+"："+(items.isEmpty()?"暂无":String.join("、",items))+"。");}c.sections.add(analysis);
+        else for(String tag:new String[]{"优势","待提升","短板"}){List<String> items=new ArrayList<String>();for(int i=0;i<ds.size();i++)if(ds.get(i)!=null&&tag.equals(dimensionLabel(ds.get(i))))items.add(names[i]+" "+format(ds.get(i))+"分");analysis.lines.add(tag+"："+(items.isEmpty()?"暂无":String.join("、",items))+"。");}c.sections.add(analysis);
         Section actions=new Section("下一步提升建议");int n=1;for(String s:(List<String>)row.get("suggestions"))actions.lines.add((n++)+". "+s);c.sections.add(actions);
-        Section scores=new Section("原始成绩与评价口径");List<String> parts=new ArrayList<String>();for(int i=0;i<5;i++)parts.add(LABELS[i]+" "+format(row.get(FIELDS[i])));scores.lines.add(String.join("；",parts)+"。");scores.lines.add(scoringText(model));scores.lines.add("批次规则："+model.name+"（"+model.id+"），按快照计算。");scores.lines.add(DEFINITION);c.sections.add(scores);return c;
+        Section scores=new Section("原始成绩与评价口径");List<String> parts=new ArrayList<String>();for(int i=0;i<scoreCount(model);i++)parts.add(LABELS[i]+" "+format(row.get(FIELDS[i])));scores.lines.add(String.join("；",parts)+"。");scores.lines.add(scoringText(model));scores.lines.add("批次规则："+model.name+"（"+model.id+"），按快照计算。");scores.lines.add(DEFINITION);c.sections.add(scores);return c;
     }
     @SuppressWarnings("unchecked")
     public static Content team(Map<String,Object> batch,List<Map<String,Object>> rows)throws Exception{
-        Map<String,Object> summary=summary(rows);int completed=(Integer)summary.get("completed");require(completed>0,"本批次可见范围内没有录齐五项成绩的记录，暂不能生成正式报告");
+        Map<String,Object> summary=summary(rows);int completed=(Integer)summary.get("completed");
         Model model=(Model)summary.get("rule");String[] names=model.dimensionNames;
+        require(completed>0,model.legacy&&!rows.isEmpty()?"本批次可见范围内没有录齐五项成绩的记录，暂不能生成正式报告":"本批次可见范围内没有可核算成绩，暂不能生成正式报告");
         Content c=new Content();c.title="党支部书记胜任力分析报告（队伍版）";c.subtitle=text(batch.get("BATCH_NAME"))+" · "+text(batch.get("EVAL_DATE"));
         int[] counts=(int[])summary.get("counts");Section overview=new Section("一、总体情况");
-        overview.lines.add("本批次当前数据范围内共有书记"+summary.get("people")+"人、测评记录"+summary.get("records")+"条，其中"+completed+"条五项成绩齐全，参与以下统计。兼职书记在不同党组织分别测评。");
+        overview.lines.add("本批次当前数据范围内共有书记"+summary.get("people")+"人、测评记录"+summary.get("records")+"条，其中"+completed+"条"+(model.legacy?"五项":"三项")+"成绩齐全，参与以下统计。兼职书记在不同党组织分别测评。");
         List<String> distribution=new ArrayList<String>();for(int i=0;i<counts.length;i++)distribution.add(model.levelNames[i]+counts[i]+"条");overview.lines.add("综合平均分"+format(summary.get("mean"))+"分，区间"+format(summary.get("min"))+"—"+format(summary.get("max"))+"分。"+String.join("，",distribution)+"。未录齐成绩不按零分统计。");overview.lines.add("批次规则："+model.name+"（"+model.id+"），按快照计算。");overview.lines.add(DEFINITION);c.sections.add(overview);
         List<BigDecimal> means=(List<BigDecimal>)summary.get("dimensions");c.chart=chart(means,(List<BigDecimal>)summary.get("maxDimensions"),(List<BigDecimal>)summary.get("minDimensions"),"队伍"+(model.legacy?"九":"八")+"项能力 · 均值 / 最高 / 最低",names);
         Section structure=new Section("二、能力结构");structure.pageBreak=true;
         structure.table.add(new String[]{"能力维度","队伍均值","最高分","最低分"});for(int i=0;i<names.length;i++)structure.table.add(new String[]{names[i],format(means.get(i)),format(((List<BigDecimal>)summary.get("maxDimensions")).get(i)),format(((List<BigDecimal>)summary.get("minDimensions")).get(i))});
-        List<BigDecimal> bs=(List<BigDecimal>)summary.get("blocks");if(model.legacy)structure.lines.add("原九维板块均分：三懂"+format(bs.get(0))+"，三会"+format(bs.get(1))+"，三过硬"+format(bs.get(2))+"。");else{structure.lines.add(scoringText(model));for(String tag:new String[]{"优势","待提升","短板"}){List<String> items=new ArrayList<String>();for(int i=0;i<means.size();i++)if(tag.equals(dimensionLabel(means.get(i))))items.add(names[i]);structure.lines.add("队伍均值"+tag+"维度："+(items.isEmpty()?"暂无":String.join("、",items))+"。");}}List<Integer> weaknesses=(List<Integer>)summary.get("weakDimensions");
-        if(weaknesses.isEmpty())structure.lines.add("各项能力均值均达到90分，建议继续关注个体差异。");
+        List<BigDecimal> bs=(List<BigDecimal>)summary.get("blocks");if(model.legacy)structure.lines.add("原九维板块均分：三懂"+format(bs.get(0))+"，三会"+format(bs.get(1))+"，三过硬"+format(bs.get(2))+"。");else{structure.lines.add(scoringText(model));for(String tag:new String[]{"优势","待提升","短板"}){List<String> items=new ArrayList<String>();for(int i=0;i<means.size();i++)if(means.get(i)!=null&&tag.equals(dimensionLabel(means.get(i))))items.add(names[i]);structure.lines.add("队伍均值"+tag+"维度："+(items.isEmpty()?"暂无":String.join("、",items))+"。");}}List<Integer> weaknesses=(List<Integer>)summary.get("weakDimensions");
+        if(weaknesses.isEmpty())structure.lines.add((means.contains(null)?"已计分的能力维度":"各项能力")+"均值均达到90分，建议继续关注个体差异。");
         else{List<String> items=new ArrayList<String>();for(int i:weaknesses)items.add(names[i]+"（"+format(means.get(i))+"分）");structure.lines.add("共性短板优先关注："+String.join("、",items)+"。以上按低于90分的维度均值从低到高列示，最多三项。");for(int i:weaknesses)structure.lines.add(names[i]+"提升参考："+suggestion(model,i));}c.sections.add(structure);
         Section groups=new Section("三、分层施策");groups.pageBreak=true;
         String[] levels=model.levelNames;String[] advice=model.legacy?new String[]{"承担经验交流、片区带教等工作，沉淀可复用的方法。","围绕个人短板开展针对性培训和实践交流，跟踪提升效果。","围绕短板制定改进清单，开展辅导并在后续批次复评。"}:new String[]{"总结履职经验，形成可供交流的方法。","围绕待提升维度开展针对性学习和实践。","围绕明显短板制定改进清单并在后续批次复评。","针对短板开展专项整改和辅导，跟踪改进成效。"};
@@ -144,7 +145,18 @@ public final class CompetencyReport {
         g.setStroke(new BasicStroke(2,BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND,0,new float[]{8,8},0));g.setColor(new Color(204,170,110));g.draw(polygon(Collections.nCopies(names.length,new BigDecimal("90")),cx,cy,r));g.setColor(new Color(140,166,200));g.draw(polygon(Collections.nCopies(names.length,new BigDecimal("95")),cx,cy,r));
         if(max!=null){g.setStroke(new BasicStroke(3));g.setColor(new Color(32,167,131));g.draw(polygon(max,cx,cy,r));}if(min!=null){g.setStroke(new BasicStroke(3));g.setColor(new Color(216,151,39));g.draw(polygon(min,cx,cy,r));}
         Path2D shape=polygon(means,cx,cy,r);g.setColor(new Color(52,120,246,32));g.fill(shape);g.setColor(new Color(52,120,246));g.setStroke(new BasicStroke(5));g.draw(shape);
-        g.setFont(new java.awt.Font("Dialog",java.awt.Font.PLAIN,24));g.drawString(max==null?"蓝色：个人得分　虚线：90 / 95分参考线":"蓝色：均值　绿色：逐维最高　金色：逐维最低　虚线：90 / 95分",320,1000);g.dispose();ByteArrayOutputStream out=new ByteArrayOutputStream();ImageIO.write(image,"png",out);return out.toByteArray();
+        g.setFont(new java.awt.Font("Dialog",java.awt.Font.PLAIN,24));String legend=max==null?"蓝色：个人得分　虚线：90 / 95分参考线":"蓝色：均值　绿色：逐维最高　金色：逐维最低　虚线：90 / 95分";if(means.contains(null))legend+="　— 表示该维度无有效权重";g.drawString(legend,320,1000);g.dispose();ByteArrayOutputStream out=new ByteArrayOutputStream();ImageIO.write(image,"png",out);return out.toByteArray();
     }
-    private static Path2D polygon(List<BigDecimal> values,double cx,double cy,double radius){Path2D p=new Path2D.Double();for(int i=0;i<values.size();i++){double a=(i*360.0/values.size()-90)*Math.PI/180,r=radius*values.get(i).doubleValue()/100,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;if(i==0)p.moveTo(x,y);else p.lineTo(x,y);}p.closePath();return p;}
+    private static Path2D polygon(List<BigDecimal> values,double cx,double cy,double radius){
+        Path2D p=new Path2D.Double();int count=values.size()-Collections.frequency(values,null);
+        for(int i=0;i<values.size();i++){
+            if(values.get(i)==null)continue;
+            double a=(i*360.0/values.size()-90)*Math.PI/180,r=radius*values.get(i).doubleValue()/100,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;
+            if(count<3)p.append(new java.awt.geom.Ellipse2D.Double(x-5,y-5,10,10),false);
+            else if(p.getCurrentPoint()==null)p.moveTo(x,y);
+            else p.lineTo(x,y);
+        }
+        if(count>=3)p.closePath();
+        return p;
+    }
 }

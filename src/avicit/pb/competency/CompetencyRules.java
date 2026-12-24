@@ -16,12 +16,12 @@ public final class CompetencyRules {
     private static final String[][] EIGHT_ACTIONS = {
         {"围绕党的政策和政治要求开展学习。","结合支部工作练习政策解读和贯彻落实。","通过后续理论、面试及群众反馈检验成效。"},
         {"梳理党务制度和常用业务流程。","针对业务考核薄弱项开展实操训练。","结合理论考试和日常工作复盘提升效果。"},
-        {"找准党建工作与中心业务的结合点。","结合实际任务开展业务实践和特色活动。","通过业务考核、面试和活动评价检验成效。"},
-        {"了解党员群众诉求，梳理沟通难点。","开展谈心谈话，改进沟通和服务方式。","结合面试及满意度反馈持续改进。"},
-        {"围绕重点任务明确组织动员目标。","结合业务工作和特色活动调动党员参与。","结合考核、满意度及活动评价复盘效果。"},
-        {"梳理跨岗位协作中的协调事项。","通过实际任务和特色活动练习统筹安排。","结合面试和活动评价检查协调成效。"},
+        {"找准党建工作与中心业务的结合点。","结合实际任务开展业务实践。","通过业务考核和面试检验成效。"},
+        {"了解党员群众诉求，梳理沟通难点。","开展谈心谈话，改进沟通和服务方式。","结合面试及群众反馈持续改进。"},
+        {"围绕重点任务明确组织动员目标。","结合业务工作调动党员参与。","结合业务考核和党员反馈复盘效果。"},
+        {"梳理跨岗位协作中的协调事项。","通过实际任务练习统筹安排。","结合面试和工作反馈检查协调成效。"},
         {"学习政策制度，梳理履职风险点。","结合实际案例练习风险识别和应对。","通过理论、业务考核和面试复盘改进效果。"},
-        {"梳理工作难题，明确创新攻坚方向。","结合特色活动尝试解决实际问题。","通过面试和活动评价总结可复用方法。"}
+        {"梳理工作难题，明确创新攻坚方向。","在工作中尝试解决实际问题。","通过面试和工作复盘总结可复用方法。"}
     };
     public static final class Model {
         public final String id, name;
@@ -35,13 +35,17 @@ public final class CompetencyRules {
         }
     }
     public static Model legacy() { return new Model(VERSION,"原九维规则",0,null); }
+    public static int scoreCount(Model model) { return model.legacy?FIELDS.length:3; }
     public static BigDecimal[][] weights(List<? extends List<?>> input) {
         require(input!=null&&input.size()==8,"权重配置须包含8个能力维度");
-        BigDecimal[][] out=new BigDecimal[8][5];
+        // Existing batch snapshots retain the original five columns.
+        int count=input.get(0)==null?0:input.get(0).size();
+        require(count==3||count==FIELDS.length,"每个能力维度须配置3类测评权重");
+        BigDecimal[][] out=new BigDecimal[8][count];
         for(int i=0;i<8;i++) {
-            require(input.get(i)!=null&&input.get(i).size()==5,EIGHT_DIMENSIONS[i]+"须配置5类测评权重");
+            require(input.get(i)!=null&&input.get(i).size()==count,EIGHT_DIMENSIONS[i]+"须配置"+count+"类测评权重");
             BigDecimal sum=BigDecimal.ZERO;
-            for(int j=0;j<5;j++) {out[i][j]=score(input.get(i).get(j));require(out[i][j]!=null,EIGHT_DIMENSIONS[i]+"的权重不能为空（无占比请填0）");sum=sum.add(out[i][j]);}
+            for(int j=0;j<count;j++) {out[i][j]=score(input.get(i).get(j));require(out[i][j]!=null,EIGHT_DIMENSIONS[i]+"的权重不能为空（无占比请填0）");sum=sum.add(out[i][j]);}
             require(sum.compareTo(new BigDecimal("100"))==0,EIGHT_DIMENSIONS[i]+"的测评权重之和须为100%");
         }
         return out;
@@ -66,7 +70,7 @@ public final class CompetencyRules {
     public static String suggestion(Model model,int index) { return String.join(" ", (model.legacy?ACTIONS:EIGHT_ACTIONS)[index]); }
     public static String dimensionLabel(BigDecimal n) { return n.compareTo(new BigDecimal("95"))>=0?"优势":n.compareTo(new BigDecimal("90"))>=0?"待提升":"短板"; }
     public static String level(Model model,BigDecimal n) { return model.legacy?level(n):n.compareTo(new BigDecimal("95"))>=0?"优秀":n.compareTo(new BigDecimal("90"))>=0?"合格":n.compareTo(new BigDecimal("85"))>=0?"基本合格":"不合格"; }
-    public static String scoringText(Model model) { return model.legacy?"综合分＝理论×30%＋业务×40%＋面试×30%。95分及以上胜任，85至不足95分基本胜任，低于85分不胜任。":"维度分＝五类成绩加权之和；综合分＝8维算术平均值，均四舍五入保留两位。综合分：≥95优秀，≥90合格，≥85基本合格，＜85不合格。维度标签：≥95优势，≥90待提升，＜90短板。"; }
+    public static String scoringText(Model model) { return model.legacy?"综合分＝理论×30%＋业务×40%＋面试×30%。95分及以上胜任，85至不足95分基本胜任，低于85分不胜任。":"各维度按理论、业务、面试三项权重比例折算，综合分取有得分维度的平均值，均保留两位小数。综合分：≥95优秀，≥90合格，≥85基本合格，＜85不合格。维度标签：≥95优势，≥90待提升，＜90短板。"; }
     public static void require(boolean ok, String message) { if (!ok) throw new IllegalArgumentException(message); }
     public static String text(Object value) { return value == null ? "" : value.toString().trim(); }
     public static BigDecimal score(Object value) {
@@ -92,7 +96,7 @@ public final class CompetencyRules {
     }
     public static Map<String, Object> result(Map<String, Object> row,Model model,boolean overview) {
         row.put("rule",model);
-        BigDecimal[] s = new BigDecimal[overview?3:FIELDS.length]; boolean complete = true;
+        BigDecimal[] s = new BigDecimal[overview?3:scoreCount(model)]; boolean complete = true;
         for (int i=0;i<s.length;i++) { s[i]=score(row.get(FIELDS[i])); complete &= s[i]!=null; }
         row.put("complete", complete);row.put("dimensionLabels",Collections.emptyList());
         row.put("total", null); row.put("level", "待录齐"); row.put("dimensions", Collections.emptyList()); row.put("blocks", Collections.emptyList());

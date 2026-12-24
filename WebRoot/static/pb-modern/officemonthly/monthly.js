@@ -5,6 +5,7 @@
     const byId = id => document.getElementById('om-' + id);
     const main = byId('main'), drawer = byId('drawer'), notice = byId('notice');
     const types = ['基本组织', '基本队伍', '基本制度', '管理成果及取得荣誉', '信息化开发'];
+    const displayTypes = [...types, '党委计划3.0'];
     const labels = {DRAFT: '草稿', PENDING: '待确认', RETURNED: '已退回', TODO: '待反馈', DONE: '已反馈'};
     const query = new URLSearchParams(location.search);
     const scene = query.get('scene');
@@ -136,7 +137,7 @@
             <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>导出 Excel</a>`;
     }
     function grouped(plans) {
-        return [...types, ''].map(t => {
+        return [...displayTypes, ''].map(t => {
             const list = plans.filter(p => (p.type || '') === t);
             if (!list.length) return '';
             return `<section class="om-group">
@@ -218,7 +219,7 @@
                     <div class="om-actions">${personal ? '' : download('plan')}${addPlan()}</div>
                 </div>
                 <div class="om-filters">
-                    <select id="om-type" aria-label="工作类型">${option('', '全部工作类型', type)}${types.map(t => option(t, t, type)).join('')}</select>
+                    <select id="om-type" aria-label="工作类型">${option('', '全部工作类型', type)}${displayTypes.map(t => option(t, t, type)).join('')}</select>
                     <select id="om-status" aria-label="任务状态">${option('', '全部状态', status)}${statuses.map(s => option(s, labels[s], status)).join('')}</select>
                     <label class="om-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg>
                         <input id="om-search" type="search" placeholder="搜索工作内容" aria-label="搜索工作内容" value="${esc(keyword)}"></label>
@@ -248,7 +249,7 @@
     function renderSummary() {
         const report = data.report;
         const plans = official ? (report ? report.plans : []) : data.plans.filter(active);
-        const rows = types.map(t => {
+        const rows = displayTypes.map(t => {
             const group = plans.filter(p => p.type === t);
             return group.map((p, i) => {
                 const missing = p.members.filter(m => !m.feedback).map(m => m.name).join('、');

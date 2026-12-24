@@ -71,6 +71,20 @@ public class CompetencyService {
             return batch(saved,request);
         });
     }
+    public int deleteBatch(String batchId,String batchVersion,HttpServletRequest r){
+        user(r);
+        return tx().execute(status->{
+            // Lock the same batch row as roster refresh before removing its dependent scores.
+            List<String> locked=jdbc.queryForList("select ID from DYN_SJ_COMP_BATCH where ID=? and VERSION=? for update",String.class,batchId,version(batchVersion));
+            require(locked.size()==1,"批次已变更或已删除，请刷新后重试");
+            jdbc.update("delete from DYN_SJ_COMP_SCORE where BATCH_ID=? and PARTY_ID in ("+permission.parties(r)+")",batchId);
+            require(jdbc.queryForObject("select count(*) from DYN_SJ_COMP_SCORE where BATCH_ID=?",Integer.class,batchId)==0,
+                    "批次包含当前数据范围外的测评记录，未删除任何数据");
+            int deleted=jdbc.update("delete from DYN_SJ_COMP_BATCH where ID=?",batchId);
+            require(deleted==1,"批次已变更，请刷新后重试");
+            return deleted;
+        });
+    }
     public int refresh(String batchId,HttpServletRequest request){batch(batchId,request);return tx().execute(status->refreshInternal(batchId,request));}
     private int refreshInternal(String batchId,HttpServletRequest r){
         jdbc.queryForObject("select ID from DYN_SJ_COMP_BATCH where ID=? for update",String.class,batchId);
@@ -97,7 +111,7 @@ public class CompetencyService {
         for(Map<String,Object> row:rows){
             Map<String,Object> person=new LinkedHashMap<String,Object>();
             for(String key:new String[]{"ID","MEMBER_NAME","PARTY_NAME"})person.put(key,row.get(key));
-            boolean complete=Arrays.stream(FIELDS).allMatch(field->row.get(field)!=null);
+            boolean complete=((Model)row.get("rule")).legacy?Arrays.stream(FIELDS).allMatch(field->row.get(field)!=null):Boolean.TRUE.equals(row.get("complete"));
             person.put("complete",complete);
             if(complete)reportCompleted++;
             people.add(person);
@@ -115,32 +129,51 @@ public class CompetencyService {
     }
     private long version(Object value){try{return Long.parseLong(text(value));}catch(Exception ex){throw new IllegalArgumentException("版本信息缺失，请刷新后重试");}}
     public int deleteScore(String batchId,String id,String recordVersion,HttpServletRequest r){
+        Map<String,Object> row=new HashMap<String,Object>();row.put("id",id);row.put("version",recordVersion);
+        return deleteScores(batchId,Collections.singletonList(row),r);
+    }
+    public int deleteScores(String batchId,List<Map<String,Object>> rows,HttpServletRequest r){
         batch(batchId,r);
-        int deleted=jdbc.update("delete from DYN_SJ_COMP_SCORE where ID=? and BATCH_ID=? and VERSION=? and PARTY_ID in ("+permission.parties(r)+")",id,batchId,version(recordVersion));
-        require(deleted==1,"记录已变更或不在当前数据范围内，请刷新后重试");
-        return deleted;
+        require(rows!=null&&!rows.isEmpty(),"请选择要删除的测评记录");
+        String sql="delete from DYN_SJ_COMP_SCORE where ID=? and BATCH_ID=? and VERSION=? and PARTY_ID in ("+permission.parties(r)+")";
+        return tx().execute(status->{
+            Set<String> ids=new HashSet<String>();
+            for(Map<String,Object> row:rows){
+                require(row!=null&&!text(row.get("id")).isEmpty(),"缺少测评记录编号");
+                String id=text(row.get("id"));
+                require(ids.add(id),"选择的测评记录重复，请刷新后重试");
+                int deleted=jdbc.update(sql,id,batchId,version(row.get("version")));
+                require(deleted==1,"记录已变更或不在当前数据范围内，请刷新后重试");
+            }
+            return ids.size();
+        });
     }
     public int save(String batchId,List<Map<String,Object>> changes,HttpServletRequest r){
-        batch(batchId,r);require(changes!=null&&!changes.isEmpty(),"没有需要保存的修改");
-        return tx().execute(status->{Set<String> ids=new HashSet<String>();for(Map<String,Object> change:changes){String id=text(change.get("id"));require(ids.add(id),"保存数据包含重复记录");update(batchId,id,change,r);}return changes.size();});
+        boolean legacy=VERSION.equals(batch(batchId,r).get("RULE_VERSION"));require(changes!=null&&!changes.isEmpty(),"没有需要保存的修改");
+        return tx().execute(status->{Set<String> ids=new HashSet<String>();for(Map<String,Object> change:changes){String id=text(change.get("id"));require(ids.add(id),"保存数据包含重复记录");update(batchId,id,change,legacy,r);}return changes.size();});
     }
-    private void update(String batchId,String id,Map<String,Object> data,HttpServletRequest r){
-        BigDecimal[] s=new BigDecimal[5];for(int i=0;i<5;i++)try{s[i]=score(data.get(FIELDS[i]));}catch(IllegalArgumentException ex){throw new IllegalArgumentException(LABELS[i]+"："+ex.getMessage());}
-        int n=jdbc.update("update DYN_SJ_COMP_SCORE set THEORY_SCORE=?,BUSINESS_SCORE=?,INTERVIEW_SCORE=?,SATISFACTION_SCORE=?,ACTIVITY_SCORE=?,LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?,VERSION=VERSION+1 where ID=? and BATCH_ID=? and VERSION=? and PARTY_ID in ("+permission.parties(r)+")",s[0],s[1],s[2],s[3],s[4],user(r),SessionHelper.getClientIp(r),id,batchId,version(data.get("version")));
+    private void update(String batchId,String id,Map<String,Object> data,boolean legacy,HttpServletRequest r){
+        List<Object> params=new ArrayList<Object>();
+        int count=legacy?FIELDS.length:3;
+        for(int i=0;i<count;i++)try{params.add(score(data.get(FIELDS[i])));}catch(IllegalArgumentException ex){throw new IllegalArgumentException(LABELS[i]+"："+ex.getMessage());}
+        String extra=legacy?",SATISFACTION_SCORE=?,ACTIVITY_SCORE=?":"";
+        Collections.addAll(params,user(r),SessionHelper.getClientIp(r),id,batchId,version(data.get("version")));
+        int n=jdbc.update("update DYN_SJ_COMP_SCORE set THEORY_SCORE=?,BUSINESS_SCORE=?,INTERVIEW_SCORE=?"+extra+",LAST_UPDATED_BY=?,LAST_UPDATE_DATE=sysdate,LAST_UPDATE_IP=?,VERSION=VERSION+1 where ID=? and BATCH_ID=? and VERSION=? and PARTY_ID in ("+permission.parties(r)+")",params.toArray());
         require(n==1,"记录已修改或不在当前数据范围内，请刷新后重试；本次修改未保存");
     }
     public Map<String,Object> importFile(String batchId,InputStream stream,String filename,HttpServletRequest request)throws Exception{
         List<Map<String,Object>> visible=rows(batchId,request);
+        boolean legacy=VERSION.equals(batch(batchId,request).get("RULE_VERSION"));
         List<CompetencyExcel.ImportRow> imported;
-        try{imported=CompetencyExcel.read(stream);}catch(Exception ex){String error=UUID.randomUUID().toString();LOG.error("书记胜任力导入失败 errorId="+error+", file="+text(filename).replaceAll("[\\r\\n]","_"),ex);throw new IllegalArgumentException((ex instanceof IllegalArgumentException?ex.getMessage():"工作簿无法读取")+"；错误编号："+error);}
+        try{imported=CompetencyExcel.read(stream,legacy);}catch(Exception ex){String error=UUID.randomUUID().toString();LOG.error("书记胜任力导入失败 errorId="+error+", file="+text(filename).replaceAll("[\\r\\n]","_"),ex);throw new IllegalArgumentException((ex instanceof IllegalArgumentException?ex.getMessage():"工作簿无法读取")+"；错误编号："+error);}
         List<Map<String,Object>> results=new ArrayList<Map<String,Object>>();Set<String> seen=new HashSet<String>();int success=0;
         for(CompetencyExcel.ImportRow line:imported){Map<String,Object> result=new LinkedHashMap<String,Object>();result.put("row",line.number);
             try{
                 require(line.error==null,line.error);
                 Map<String,Object> matched=match(line,visible,request);String id=text(matched.get("ID"));require(seen.add(id),"同一文件人员与党组织组合重复");
                 Map<String,Object> change=new LinkedHashMap<String,Object>();change.put("id",id);change.put("version",line.version.isEmpty()?matched.get("VERSION"):line.version);
-                for(int i=0;i<5;i++)change.put(FIELDS[i],line.scores[i]);
-                tx().execute(status->{update(batchId,id,change,request);return null;});result.put("success",true);result.put("id",id);success++;
+                for(int i=0;i<line.scores.length;i++)change.put(FIELDS[i],line.scores[i]);
+                tx().execute(status->{update(batchId,id,change,legacy,request);return null;});result.put("success",true);result.put("id",id);success++;
             }catch(Exception ex){result.put("success",false);if(ex instanceof IllegalArgumentException)result.put("message",ex.getMessage());else{String error=UUID.randomUUID().toString();LOG.error("书记胜任力导入行错误 errorId="+error+", file="+text(filename).replaceAll("[\\r\\n]","_")+", row="+line.number,ex);result.put("message","导入异常，错误编号："+error);}}
             results.add(result);
         }

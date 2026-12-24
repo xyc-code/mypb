@@ -12,13 +12,15 @@
   const colors = ['#26b48d','#5e97fb','#f0b24d','#d87980'];
   const currentModel = () => summary && summary.rule;
   const isLegacy = () => !!(currentModel() && currentModel().legacy);
+  const scoreFields = () => isLegacy() ? fields : fields.slice(0,3);
+  const scoreItems = () => isLegacy() ? '五项' : '三项';
   const levelNames = () => currentModel() ? currentModel().levelNames : ['优秀','合格','基本合格','不合格'];
   const dimensionLabel = n => n >= 95 ? '优势' : n >= 90 ? '待提升' : '短板';
   const names = {overview:'队伍总览',entry:'成绩录入',profile:'个人画像'};
   let batches = [], batchId = '', page = 'overview', curve = 'mean', summary = null, record = null;
   let rows = [], total = 0, current = 1, listSequence = 0, profileSequence = 0, toastTimer, saving = false;
   let modalFocus = null, modalLocked = false, confirmResolve = null, importing = false, reportFormat = 'docx';
-  const size = 20, drafts = new Map();
+  const size = 20, drafts = new Map(), selectedScores = new Map();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = n => n == null ? '—' : Number(n).toFixed(2);
   const icon = n => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -64,13 +66,13 @@
   }
   function importPrompt() {
     const batch=batches.find(b=>b.ID===batchId);
-    modal('导入测评成绩', `<p class="dialog-copy">选择 Excel 文件，更新本批次的测评成绩。</p><div class="import-batch">${icon('calendar')}<span>${esc(batch.BATCH_NAME)}</span></div><div class="import-rules"><p>${icon('check')}仅更新匹配到的人员与党组织记录</p><p>${icon('alert')}五项成绩将覆盖原值，空白成绩会清空原值</p></div><div class="modal-actions"><button class="button" data-dismiss-modal>暂不导入</button><button class="button primary" id="import-choose" autofocus>${icon('upload')}选择 Excel 文件</button></div>`, {size:'compact',mark:'upload'});
+    modal('导入测评成绩', `<p class="dialog-copy">选择 Excel 文件，更新本批次的测评成绩。</p><div class="import-batch">${icon('calendar')}<span>${esc(batch.BATCH_NAME)}</span></div><div class="import-rules"><p>${icon('check')}仅更新匹配到的人员与党组织记录</p><p>${icon('alert')}${scoreItems()}成绩将覆盖原值，空白成绩会清空原值</p></div><div class="modal-actions"><button class="button" data-dismiss-modal>暂不导入</button><button class="button primary" id="import-choose" autofocus>${icon('upload')}选择 Excel 文件</button></div>`, {size:'compact',mark:'upload'});
     $('import-choose').onclick=()=>{closeModal();$('import-file').click();};
   }
   function importResult(result, refreshIssue) {
     const failed=result.failureCount>0;
     const message=failed?(result.successCount?'部分记录需要核对，成功记录已保存。':'本次没有成功导入的记录，请核对下方原因后重试。'):(result.successCount?'成绩已更新，队伍分析与个人画像已同步。':'文件中没有可导入的成绩，请检查文件内容。');
-    modal('成绩导入结果', `<p class="dialog-copy">${message}</p><div class="import-counts"><div class="import-count success">${icon('check')}<span>成功 <strong>${result.successCount}</strong> 条</span></div><div class="import-count ${failed?'failure':''}">${icon('alert')}<span>失败 <strong>${result.failureCount}</strong> 条</span></div></div>${refreshIssue?'<p class="modal-error">成绩已处理，页面刷新失败，请关闭弹窗后刷新查看。</p>':''}<div class="import-result-list"><table><thead><tr><th>Excel 行号</th><th>结果</th><th>说明</th></tr></thead><tbody>${result.results.map(r=>`<tr><td>第 ${r.row} 行</td><td><span class="result-badge ${r.success?'success':'failure'}">${r.success?'成功':'失败'}</span></td><td class="result-message">${esc(r.success?'五项成绩已更新':r.message)}</td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button class="button primary" data-dismiss-modal autofocus>我知道了</button></div>`, {tone:failed?'warning':'success',mark:failed?'alert':'check'});
+    modal('成绩导入结果', `<p class="dialog-copy">${message}</p><div class="import-counts"><div class="import-count success">${icon('check')}<span>成功 <strong>${result.successCount}</strong> 条</span></div><div class="import-count ${failed?'failure':''}">${icon('alert')}<span>失败 <strong>${result.failureCount}</strong> 条</span></div></div>${refreshIssue?'<p class="modal-error">成绩已处理，页面刷新失败，请关闭弹窗后刷新查看。</p>':''}<div class="import-result-list"><table><thead><tr><th>Excel 行号</th><th>结果</th><th>说明</th></tr></thead><tbody>${result.results.map(r=>`<tr><td>第 ${r.row} 行</td><td><span class="result-badge ${r.success?'success':'failure'}">${r.success?'成功':'失败'}</span></td><td class="result-message">${esc(r.success?scoreItems()+'成绩已更新':r.message)}</td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button class="button primary" data-dismiss-modal autofocus>我知道了</button></div>`, {tone:failed?'warning':'success',mark:failed?'alert':'check'});
   }
   function blockMarkup(values) {
     if (!values || !values.length) return empty('暂无板块分析');
@@ -95,11 +97,11 @@
     const selected=$('level-filter').value;
     $('level-filter').innerHTML='<option value="">全部等次</option>'+levelNames().concat('待录齐').map(n=>`<option>${esc(n)}</option>`).join('');
     $('level-filter').value=levelNames().concat('待录齐').includes(selected)?selected:'';
-    $('entry-formula').textContent=legacy?'综合分 = 理论 × 30% + 业务 × 40% + 面试 × 30%':'综合分 = 8项能力维度得分的算术平均值';
-    if(page==='overview') {
-      $('scoring-text').textContent=legacy?'首页综合分＝理论×30%＋业务×40%＋面试×30%，按95/85分判定等次。':'首页各维度按理论、业务、面试的原权重比例折算，综合分取有得分维度的算术平均值。95分及以上优秀，90至不足95分合格，85至不足90分基本合格，低于85分不合格。';
+    $('entry-formula').textContent=legacy?'综合分 = 理论 × 30% + 业务 × 40% + 面试 × 30%':'综合分 = 已计分能力维度的平均分';
+    if(legacy) {
+      $('scoring-text').textContent=page==='overview'?'首页综合分＝理论×30%＋业务×40%＋面试×30%，按95/85分判定等次。':'本批次沿用原九维规则：五项齐全后，综合分＝理论×30%＋业务×40%＋面试×30%，保留两位后按95/85分判定胜任／基本胜任／不胜任。';
     } else {
-      $('scoring-text').textContent=legacy?'本批次沿用原九维规则：五项齐全后，综合分＝理论×30%＋业务×40%＋面试×30%，保留两位后按95/85分判定胜任／基本胜任／不胜任。':'五项齐全后，各维度按批次权重加权并保留两位小数；综合分为8维算术平均值，保留两位。95分及以上优秀，90至不足95分合格，85至不足90分基本合格，低于85分不合格。维度95分及以上为优势，90至不足95分为待提升，低于90分为短板。';
+      $('scoring-text').textContent='三项成绩录齐后，各维度按理论、业务、面试的原权重比例折算，综合分取已计分维度的算术平均值，均保留两位小数。95分及以上优秀，90至不足95分合格，85至不足90分基本合格，低于85分不合格。维度95分及以上为优势，90至不足95分为待提升，低于90分为短板。';
     }
     $('rule-snapshot').textContent=model?`本批次规则：${model.name}；后续配置变更不影响本批次。`:'';
   }
@@ -133,26 +135,75 @@
   }
   function nameCell(r) {return `<div class="name-cell"><span class="name-initial">${esc(r.MEMBER_NAME.slice(0,1))}</span><div>${esc(r.MEMBER_NAME)}<div style="font-size:10px;color:#9aa6b3;margin-top:1px">${esc(r.PARTY_NAME)}</div></div></div>`;}
   function pagination(target) {$(target).innerHTML=`第 ${current} / ${Math.max(1,Math.ceil(total/size))} 页<button class="pager" data-step="-1" ${current<=1?'disabled':''}>上一页</button><button class="pager" data-step="1" ${current*size>=total?'disabled':''}>下一页</button>`;}
+  function updateSelection() {
+    const boxes=$('people-table').querySelectorAll('[data-select-score]');
+    let checked=0;
+    boxes.forEach(box=>{
+      box.checked=selectedScores.has(box.dataset.selectScore);
+      box.closest('tr').classList.toggle('selected',box.checked);
+      if(box.checked)checked++;
+    });
+    const all=$('select-page');
+    all.disabled=!boxes.length;
+    all.checked=checked>0&&checked===boxes.length;
+    all.indeterminate=checked>0&&checked<boxes.length;
+    $('delete-selected').disabled=!selectedScores.size;
+    $('selected-count').textContent=selectedScores.size?'('+selectedScores.size+')':'';
+  }
   function renderList() {
-    $('people-table').innerHTML=rows.map(r=>`<tr><td>${nameCell(r)}</td>${fields.slice(0,3).map(f=>`<td class="number">${fmt(r[f])}</td>`).join('')}<td class="number">${fmt(r.total)}</td><td>${badge(r)}</td><td class="weak-text">${r.complete?dims[r.weakIndex]:'待录齐'}</td><td class="row-actions print-hide"><button class="text-link" data-person="${esc(r.ID)}">查看画像 →</button><button class="text-link" data-delete-score="${esc(r.ID)}" aria-label="删除 ${esc(r.MEMBER_NAME+' · '+r.PARTY_NAME)} 的测评记录">删除</button></td></tr>`).join('') || '<tr><td colspan="8">'+empty(batchId?'当前条件下没有测评记录':'请先新建测评批次')+'</td></tr>';
+    $('people-table').innerHTML=rows.map(r=>`<tr><td class="pick-score print-hide"><input type="checkbox" data-select-score="${esc(r.ID)}" aria-label="选择 ${esc(r.MEMBER_NAME+' · '+r.PARTY_NAME)}"></td><td>${nameCell(r)}</td>${fields.slice(0,3).map(f=>`<td class="number">${fmt(r[f])}</td>`).join('')}<td class="number">${fmt(r.total)}</td><td>${badge(r)}</td><td class="weak-text">${r.complete?dims[r.weakIndex]:'待录齐'}</td><td class="row-actions print-hide"><button class="text-link" data-person="${esc(r.ID)}">查看画像 →</button><button class="text-link" data-delete-score="${esc(r.ID)}" aria-label="删除 ${esc(r.MEMBER_NAME+' · '+r.PARTY_NAME)} 的测评记录">删除</button></td></tr>`).join('') || '<tr><td colspan="9">'+empty(batchId?'当前条件下没有测评记录':'请先新建测评批次')+'</td></tr>';
+    updateSelection();
     $('table-count').textContent=`${total} 条`; $('table-summary').textContent=`显示 ${rows.length} 条，共 ${total} 条测评记录`; pagination('overview-pager');
     $('entry-count').textContent=`${total} 条`;
-    $('entry-table').innerHTML=rows.map((r,i)=>{const d=drafts.get(r.ID);return `<tr class="${d?'pending':''}"><td>${nameCell(r)}</td>${fields.map((f,j)=>`<td><input class="score-input" type="text" inputmode="decimal" value="${esc(d?d[f]:r[f])}" data-row="${i}" data-col="${j}" aria-label="${esc(r.MEMBER_NAME+' '+labels[j])}"></td>`).join('')}<td class="number" id="draft-total-${i}">${d?'待保存':fmt(r.total)}</td></tr>`;}).join('') || '<tr><td colspan="7">'+empty(batchId?'当前批次没有可见人员，请检查任职名单或刷新人员':'请先新建测评批次')+'</td></tr>';
+    const columns=scoreFields();
+    $('entry-head').innerHTML=`<th>姓名 / 党组织</th>${columns.map((_,j)=>`<th>${labels[j]}</th>`).join('')}<th>综合得分</th>`;
+    $('entry-table').innerHTML=rows.map((r,i)=>{const d=drafts.get(r.ID);return `<tr class="${d?'pending':''}"><td>${nameCell(r)}</td>${columns.map((f,j)=>`<td><input class="score-input" type="text" inputmode="decimal" value="${esc(d?d[f]:r[f])}" data-row="${i}" data-col="${j}" aria-label="${esc(r.MEMBER_NAME+' '+labels[j])}"></td>`).join('')}<td class="number" id="draft-total-${i}">${d?'待保存':fmt(r.total)}</td></tr>`;}).join('') || `<tr><td colspan="${columns.length+2}">`+empty(batchId?'当前批次没有可见人员，请检查任职名单或刷新人员':'请先新建测评批次')+'</td></tr>';
     $('entry-summary').textContent=`本页 ${rows.length} 条，共 ${total} 条`; pagination('entry-pager'); status();
   }
-  function status() {$('save-entry').disabled=saving||!drafts.size;$('cancel-entry').disabled=saving||!drafts.size;$('save-status').classList.toggle('has-drafts',drafts.size>0);$('save-status').textContent=drafts.size?`${drafts.size} 条记录尚未保存；保存成功后更新综合分与画像。`:'修改成绩后请保存，允许暂存缺项；仅五项齐全后生成综合分。';}
+  function status() {$('save-entry').disabled=saving||!drafts.size;$('cancel-entry').disabled=saving||!drafts.size;$('save-status').classList.toggle('has-drafts',drafts.size>0);$('save-status').textContent=drafts.size?`${drafts.size} 条记录尚未保存；保存成功后更新综合分与画像。`:`修改成绩后请保存，允许暂存缺项；${scoreItems()}录齐后生成综合分。`;}
   async function loadList() {
     const seq=++listSequence;
     if(!batchId){rows=[];total=0;renderList();return;}
     const data=await api('scores',{batchId,page:current,size,overview:page==='overview',keyword:page==='overview'?$('person-search').value.trim():'',level:page==='overview'?$('level-filter').value:''},true);
-    if(seq!==listSequence)return;rows=data.rows;total=data.total;renderList();
+    if(seq!==listSequence)return;
+    const last=Math.max(1,Math.ceil(data.total/size));
+    if(current>last){current=last;return loadList();}
+    rows=data.rows;total=data.total;renderList();
   }
   async function loadSummary() {const id=batchId, next=id?(await api('overview',{batchId:id},true)).summary:null;if(id!==batchId)return;summary=next;updateRuleUI();renderOverview();renderActions();}
   function confirmDeleteScore(row) {
+    const items=row?[{id:row.ID,version:row.VERSION}]:Array.from(selectedScores,([id,version])=>({id,version}));
+    if(!items.length)return;
+    const otherPages=items.length-rows.filter(r=>selectedScores.has(r.ID)).length;
+    const copy=row?`将删除 <strong>${esc(row.MEMBER_NAME)} · ${esc(row.PARTY_NAME)}</strong> 在本批次的测评记录和已录成绩。`:`将删除本批次已选的 <strong>${items.length} 条</strong>测评记录和已录成绩。${otherPages>0?`其中 ${otherPages} 条来自其他页。`:''}`;
+    const params=row?{batchId,id:row.ID,version:row.VERSION}:{batchId,rows:JSON.stringify(items)};
+    confirmDelete(row?'删除测评记录？':'批量删除测评记录？',copy,'点击「刷新人员」时，仍符合条件的书记会以空白成绩重新加入。',row?'scores/delete':'scores/deleteBatch',params,async()=>{
+      items.forEach(({id})=>{
+        selectedScores.delete(id);
+        drafts.delete(id);
+        if(record&&record.ID===id)record=null;
+      });
+      await Promise.all([loadSummary(),loadList()]);
+      toast(row?'已删除测评记录':`已删除 ${items.length} 条测评记录`);
+    });
+  }
+  function confirmDeleteBatch() {
+    const batch=batches.find(b=>b.ID===batchId);
+    if(!batch||batch.ID!==$('batch-select').value)return;
+    const copy=`将删除 <strong>${esc(batch.BATCH_NAME)}</strong>（${esc(batch.EVAL_DATE)}）及该批次的全部参评记录和成绩。`;
+    confirmDelete('删除批次？',copy,'删除后无法恢复，其他批次不受影响。','batch/delete',{batchId,version:batch.VERSION},async()=>{
+      drafts.clear();selectedScores.clear();record=null;batchId='';
+      summary=null;rows=[];total=0;current=1;
+      $('person-search').value='';$('level-filter').value='';
+      renderList();renderProfile();renderOverview();renderActions();
+      await loadBatches();
+      toast('已删除批次');
+    });
+  }
+  function confirmDelete(title,copy,note,path,params,refresh) {
     clearError();
-    modal('删除测评记录？', `<p class="dialog-copy">将删除 <strong>${esc(row.MEMBER_NAME)} · ${esc(row.PARTY_NAME)}</strong> 在本批次的测评记录和已录成绩。</p><p class="card-caption">点击「刷新人员」时，仍符合条件的书记会以空白成绩重新加入。</p><p id="delete-score-error" class="modal-error" role="alert"></p><div class="modal-actions"><button class="button" data-dismiss-modal autofocus>取消</button><button class="button warning" id="delete-score-confirm">确认删除</button></div>`, {size:'compact',tone:'warning',mark:'alert'});
-    const selectedBatch=batchId, button=$('delete-score-confirm');
-    const cancel=$('modal-body').querySelector('[data-dismiss-modal]');
+    modal(title, `<p class="dialog-copy">${copy}</p><p class="card-caption">${note}</p><p id="delete-score-error" class="modal-error" role="alert"></p><div class="modal-actions"><button class="button" id="delete-score-cancel" data-dismiss-modal autofocus>取消</button><button class="button warning" id="delete-score-confirm">确认删除</button></div>`, {size:'compact',tone:'warning',mark:'alert'});
+    const button=$('delete-score-confirm'), cancel=$('delete-score-cancel');
     button.onclick=()=>buttonTask(button,'正在删除',async()=>{
       modalLocked=true;
       $('modal-close').disabled=true;
@@ -160,21 +211,17 @@
       $('delete-score-error').textContent='';
       let deleted=false;
       try {
-        await api('scores/delete',{batchId:selectedBatch,id:row.ID,version:row.VERSION});
+        await api(path,params);
         deleted=true;
-        drafts.delete(row.ID);
-        if(record&&record.ID===row.ID)record=null;
-        if(rows.length===1&&current>1)current--;
-        await Promise.all([loadSummary(),loadList()]);
-        toast('已删除测评记录');
+        await refresh();
       } catch(ex) {
-        if(deleted)error(new Error('测评记录已删除，请刷新页面查看最新名单。'));
+        if(deleted)error(new Error('删除成功，请刷新页面查看最新数据。'));
         else $('delete-score-error').textContent=ex.message;
       } finally {
         modalLocked=false;
         $('modal-close').disabled=false;
         cancel.disabled=false;
-        if(deleted){closeModal();$('person-search').focus();}
+        if(deleted){closeModal();$(path==='batch/delete'?'batch-select':'person-search').focus();}
       }
     });
   }
@@ -188,8 +235,14 @@
     if(!r){$('profile-banner').innerHTML=empty('请选择测评人员');['personal-radar','personal-analysis','recommendations'].forEach(id=>$(id).innerHTML='');$('personal-note').textContent='';$('recommendation-caption').textContent='';return;}
     $('profile-banner').innerHTML=`<div class="profile-person"><div class="profile-monogram">${esc(r.MEMBER_NAME.slice(0,1))}</div><div><h2>${esc(r.MEMBER_NAME)}</h2><p>${esc(r.PARTY_NAME)} · ${esc(r.POST_NAME)}</p></div></div><div class="profile-result"><div><div class="score-label">综合得分</div><div class="score">${fmt(r.total)}<small>/ 100</small></div></div>${badge(r)}</div>`;
     $('personal-radar').innerHTML=radar(r.dimensions,'个人能力画像');
-    if(!r.complete){$('personal-analysis').innerHTML=empty('五项成绩尚未录齐，暂不生成能力分析');$('recommendations').innerHTML=empty('录齐五项后生成对应建议');$('personal-note').textContent='0分是有效成绩，空白表示尚未录入。';$('recommendation-caption').textContent='';return;}
-    $('personal-note').textContent=`${isLegacy()?'九项能力沿用历史映射':'八项能力按五项人工成绩加权生成'}，采用「${r.rule.name}」批次快照。`;
+    if(!r.complete){
+      const noWeight=r.level==='无核算权重';
+      $('personal-analysis').innerHTML=empty(noWeight?'本批次暂无可核算的能力维度':scoreItems()+'成绩尚未录齐，暂不生成能力分析');
+      $('recommendations').innerHTML=empty(noWeight?'暂无对应建议':`录齐${scoreItems()}后生成对应建议`);
+      $('personal-note').textContent=noWeight?'本批次各维度的三项成绩权重均为零。':'0分是有效成绩，空白表示尚未录入。';
+      $('recommendation-caption').textContent='';return;
+    }
+    $('personal-note').textContent=`${isLegacy()?'九项能力沿用历史映射':'八项能力按三项成绩的权重比例折算'}，采用「${r.rule.name}」批次快照。`;
     $('personal-analysis').innerHTML=`<h3>${isLegacy()?'原九维板块':'八维得分与标签'}</h3>${isLegacy()?blockMarkup(r.blocks):dimensionMarkup(r.dimensions)}<h3 style="margin-top:22px">${isLegacy()?'相对优势 · 得分最高三项':'优势维度 · 最高三项'}</h3><div class="ability-chips">${r.advantages.length?r.advantages.map(i=>`<span class="ability-chip">${dims[i]}<b>${fmt(r.dimensions[i])}</b></span>`).join(''):'<span class="card-caption">暂无达到95分的维度</span>'}</div><div class="focus-card"><strong>优先关注：${dims[r.weakIndex]} · ${fmt(r.dimensions[r.weakIndex])}分</strong><p>本次相对最低项，同分按本批次维度顺序选取。</p></div>`;
     $('recommendation-caption').textContent=`围绕「${dims[r.weakIndex]}」提供行动参考`;
     $('recommendations').innerHTML=r.suggestions.map((s,i)=>`<div class="recommendation"><span class="step-no">0${i+1}</span><div><h3>${['明确提升方向','结合工作实践','跟踪改进成效'][i]}</h3><p>${esc(s)}</p></div></div>`).join('');
@@ -200,18 +253,30 @@
     if(page==='overview')$('page-actions').innerHTML=reports+`<button class="button primary" data-page="entry">${icon('edit')}录入成绩</button>`;
     else if(page==='entry')$('page-actions').innerHTML=`<button class="button" id="template-download" ${disabled}>${icon('download')}下载模板</button><button class="button soft" id="import-open" ${disabled}>${icon('upload')}导入成绩</button><button class="button" id="ledger-download" ${disabled}>${icon('download')}导出台账</button>`;
     else $('page-actions').innerHTML=`<select id="person-select" aria-label="选择测评人员"><option value="">请选择人员与党组织</option>${(summary?summary.peopleOptions:[]).map(p=>`<option value="${esc(p.ID)}" ${record&&record.ID===p.ID?'selected':''}>${esc(p.MEMBER_NAME+' · '+p.PARTY_NAME+(p.complete?'':'（待录齐）'))}</option>`).join('')}</select>`+reports;
-    $('batch-edit').disabled=!batchId;$('roster-refresh').disabled=!batchId;
+    $('batch-edit').disabled=!batchId;$('batch-delete').disabled=!batchId;$('roster-refresh').disabled=!batchId;
   }
   function weightsTable(model, editable) {
     if(model.legacy)return '<p class="dialog-copy">原九维批次沿用固定映射及理论30%＋业务40%＋面试30%的规则。</p>';
-    return `<div class="table-scroll weights-scroll"><table class="weights-table"><thead><tr><th>能力维度</th>${labels.map(n=>`<th>${esc(n)}（%）</th>`).join('')}<th>合计</th></tr></thead><tbody>${model.dimensionNames.map((name,i)=>`<tr><th scope="row">${esc(name)}</th>${model.weights[i].map((v,j)=>`<td>${editable?`<input class="weight-input" type="text" inputmode="decimal" value="${esc(v)}" data-dimension="${i}" data-source="${j}" aria-label="${esc(name+' '+labels[j]+'权重（%）')}">`:esc(v)+'%'}</td>`).join('')}<td ${editable?`id="weight-sum-${i}"`:''}>100%</td></tr>`).join('')}</tbody></table></div>`;
+    const rows=model.dimensionNames.map((name,i)=>{
+      const weights=model.weights[i].slice(0,3).map(v=>Math.round(v*100));
+      const total=weights.reduce((a,b)=>a+b,0);
+      if(editable&&total>0&&total!==10000){
+        // 旧快照按三项原比例折算，舍入差额计入权重最大的一项。
+        const largest=weights.indexOf(Math.max(...weights));
+        weights.forEach((v,j)=>weights[j]=Math.round(v*10000/total));
+        weights[largest]+=10000-weights.reduce((a,b)=>a+b,0);
+      }
+      const cells=weights.map((v,j)=>`<td>${editable?`<input class="weight-input" type="text" inputmode="decimal" value="${v/100}" data-dimension="${i}" data-source="${j}" aria-label="${esc(name+' '+labels[j]+'权重（%）')}">`:v/100+'%'}</td>`).join('');
+      return `<tr><th scope="row">${esc(name)}</th>${cells}${editable?`<td id="weight-sum-${i}"></td>`:`<td>${total/100}%</td>`}</tr>`;
+    });
+    return `<div class="table-scroll weights-scroll"><table class="weights-table"><thead><tr><th>能力维度</th>${labels.slice(0,3).map(n=>`<th>${esc(n)}（%）</th>`).join('')}<th>合计</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${editable?'':'<p class="card-caption">快照展示三项原始权重。各维度按三项权重比例折算，合计为零的维度不计分。</p>'}`;
   }
   async function editWeights() {
     const data=await api('weights',batchId?{batchId}:{},true), model=data.current;
-    modal('权重配置',`<form id="weights-form"><p class="dialog-copy">按能力维度配置5类测评占比，每行合计须为100%。保存生成新快照，仅用于之后新建的批次。</p><label>配置名称<input name="name" maxlength="200" value="${esc(model.name)}" autofocus></label>${weightsTable(model,true)}<p class="card-caption">文档中的比例为示例，正式年度权重由党建部门确定。</p>${data.batchRule?`<details class="batch-snapshot"><summary>查看当前批次快照：${esc(data.batchRule.name)}</summary>${weightsTable(data.batchRule,false)}</details>`:''}<div id="weights-error" class="modal-error" role="alert"></div><div class="modal-actions"><button class="button" type="button" data-dismiss-modal>取消</button><button class="button primary" type="submit">${icon('save')}保存为新配置</button></div></form>`,{size:'weights',mark:'layers'});
+    modal('权重配置',`<form id="weights-form"><p class="dialog-copy">按能力维度配置三项成绩的权重，每行合计须为100%。保存生成新快照，仅用于之后新建的批次。</p><label>配置名称<input name="name" maxlength="200" value="${esc(model.name)}" autofocus></label>${weightsTable(model,true)}<p class="card-caption">文档中的比例为示例，正式年度权重由党建部门确定。</p>${data.batchRule?`<details class="batch-snapshot"><summary>查看当前批次快照：${esc(data.batchRule.name)}</summary>${weightsTable(data.batchRule,false)}</details>`:''}<div id="weights-error" class="modal-error" role="alert"></div><div class="modal-actions"><button class="button" type="button" data-dismiss-modal>取消</button><button class="button primary" type="submit">${icon('save')}保存为新配置</button></div></form>`,{size:'weights',mark:'layers'});
     const form=$('weights-form'), save=form.querySelector('[type="submit"]');
     function read() {
-      const values=Array.from({length:8},()=>Array(5));let valid=true;
+      const values=Array.from({length:8},()=>Array(3));let valid=true;
       form.querySelectorAll('.weight-input').forEach(input=>{
         const value=input.value.trim(), ok=/^\d{1,3}(\.\d{1,2})?$/.test(value)&&Number(value)<=100;
         input.setAttribute('aria-invalid',String(!ok));values[Number(input.dataset.dimension)][Number(input.dataset.source)]=ok?Math.round(Number(value)*100):null;
@@ -231,7 +296,7 @@
     };
   }
   async function navigate(next,id) {
-    clearError();page=next;current=1;
+    clearError();clearTimeout(searchTimer);page=next;current=1;selectedScores.clear();
     ['overview','entry','profile'].forEach(p=>$(p).hidden=p!==page);
     root.querySelectorAll('.nav [data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
     $('crumb').textContent=names[page];updateRuleUI();renderActions();
@@ -240,8 +305,9 @@
   async function loadBatches(selected) {
     batches=(await api('batches',{},true)).batches;batchId=selected||batchId||((batches[0]||{}).ID)||'';
     $('batch-select').innerHTML=batches.map(b=>`<option value="${esc(b.ID)}">${esc(b.BATCH_NAME)}</option>`).join('')||'<option value="">暂无批次，请新建</option>';$('batch-select').value=batchId;
-    const b=batches.find(b=>b.ID===batchId);$('batch-meta').textContent=b?`${b.EVAL_YEAR}年度 · 测评日期 ${b.EVAL_DATE} · 五项最终成绩人工录入`:'新建批次后按有效书记任职生成人员名单';
-    await loadSummary();await navigate(page);
+    await loadSummary();
+    const b=batches.find(b=>b.ID===batchId);$('batch-meta').textContent=b?`${b.EVAL_YEAR}年度 · 测评日期 ${b.EVAL_DATE} · ${scoreItems()}最终成绩人工录入`:'新建批次后按有效书记任职生成人员名单';
+    await navigate(page);
   }
   async function editBatch(edit) {
     const newRule=edit?null:(await api('weights',{},true)).current;
@@ -262,12 +328,12 @@
   function updateDraft(input) {
     const i=Number(input.dataset.row), r=rows[i], values=Array.from(root.querySelectorAll(`.score-input[data-row="${i}"]`));
     let valid=true;const data={id:r.ID,version:drafts.has(r.ID)?drafts.get(r.ID).version:r.VERSION};values.forEach((el,j)=>{const raw=el.value.trim(),good=raw===''||(/^\d+(\.\d{1,2})?$/.test(raw)&&Number(raw)<=100);el.classList.toggle('invalid',!good);el.setAttribute('aria-invalid',String(!good));valid=valid&&good;data[fields[j]]=raw;});
-    const changed=fields.some(f=>data[f]!==String(r[f]==null?'':r[f]));if(changed){drafts.set(r.ID,data);}else drafts.delete(r.ID);
+    const changed=scoreFields().some(f=>data[f]!==String(r[f]==null?'':r[f]));if(changed){drafts.set(r.ID,data);}else drafts.delete(r.ID);
     input.closest('tr').classList.toggle('pending',changed);$('draft-total-'+i).textContent=changed?'待保存':fmt(r.total);status();return valid;
   }
   async function save() {
     if(saving)return;if(!drafts.size){toast('没有需要保存的修改');return;}
-    for(const d of drafts.values())for(const f of fields)if(d[f]!==''&&(!/^\d+(\.\d{1,2})?$/.test(d[f])||Number(d[f])>100)){throw new Error('请填写0—100之间的数字，最多两位小数，或留空暂存。');}
+    for(const d of drafts.values())for(const f of scoreFields())if(d[f]!==''&&(!/^\d+(\.\d{1,2})?$/.test(d[f])||Number(d[f])>100)){throw new Error('请填写0—100之间的数字，最多两位小数，或留空暂存。');}
     saving=true;root.setAttribute('inert','');clearError();$('save-entry').innerHTML='<span class="spinner" aria-hidden="true"></span>正在保存';$('save-entry').setAttribute('aria-busy','true');status();
     try{const result=await api('scores/save',{batchId,rows:JSON.stringify(Array.from(drafts.values()))});drafts.clear();await loadSummary();await loadList();toast(`已保存 ${result.saved} 条成绩`);}finally{saving=false;root.removeAttribute('inert');$('save-entry').innerHTML=icon('save')+'保存成绩';$('save-entry').removeAttribute('aria-busy');status();}
   }
@@ -277,6 +343,7 @@
     const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a'),name=(response.headers.get('Content-Disposition')||'').match(/filename\*=UTF-8''([^;]+)/i);a.href=url;a.download=name?decodeURIComponent(name[1]):'测评文件';root.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
   }
   $('batch-select').addEventListener('change',async e=>{const next=e.target.value;e.target.value=batchId;if(!await canDiscard())return;drafts.clear();record=null;batchId=next;await loadBatches().catch(error);});
+  $('batch-delete').onclick=confirmDeleteBatch;
   $('weights-open').onclick=()=>editWeights().catch(error);
   $('batch-add').onclick=async()=>{if(await canDiscard())await editBatch(false).catch(error);};$('batch-edit').onclick=()=>editBatch(true).catch(error);
   $('roster-refresh').onclick=async()=>{clearError();try{await buttonTask($('roster-refresh'),'正在刷新',async()=>{const result=await api('refresh',{batchId});await loadSummary();if(page!=='profile')await loadList();toast(`补入 ${result.added} 条新增任职记录，原有成绩与任职快照保留。`);});}catch(e){error(e);}};
@@ -298,10 +365,29 @@
   $('entry-table').addEventListener('paste',e=>{
     if(!e.target.matches('.score-input'))return;const text=e.clipboardData.getData('text/plain');if(!/[\t\n]/.test(text))return;e.preventDefault();
     const startRow=Number(e.target.dataset.row),startCol=Number(e.target.dataset.col),matrix=text.replace(/\r/g,'').replace(/\n$/,'').split('\n').map(line=>line.split('\t'));
-    if(startRow+matrix.length>rows.length||matrix.some(line=>startCol+line.length>5)){toast('粘贴区域超出当前页的五项成绩，请调整复制区域或翻页后粘贴。');return;}
+    if(startRow+matrix.length>rows.length||matrix.some(line=>startCol+line.length>scoreFields().length)){toast(`粘贴区域超出当前页的${scoreItems()}成绩，请调整复制区域或翻页后粘贴。`);return;}
     matrix.forEach((line,di)=>line.forEach((value,dj)=>{const input=root.querySelector(`.score-input[data-row="${startRow+di}"][data-col="${startCol+dj}"]`);input.value=value.trim();updateDraft(input);}));toast('已粘贴，请核对后保存。');
   });
-  let searchTimer;$('person-search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{current=1;loadList().catch(error);},250);};$('level-filter').onchange=()=>{current=1;loadList().catch(error);};
+  $('people-table').onchange=e=>{
+    const row=rows.find(r=>r.ID===e.target.dataset.selectScore);
+    if(!row)return;
+    if(e.target.checked)selectedScores.set(row.ID,row.VERSION);else selectedScores.delete(row.ID);
+    updateSelection();
+  };
+  $('select-page').onchange=e=>{
+    rows.forEach(r=>{
+      if(e.target.checked)selectedScores.set(r.ID,r.VERSION);else selectedScores.delete(r.ID);
+    });
+    updateSelection();
+  };
+  $('delete-selected').onclick=()=>confirmDeleteScore();
+  let searchTimer;
+  function filterList(delay) {
+    clearTimeout(searchTimer);selectedScores.clear();updateSelection();
+    searchTimer=setTimeout(()=>{selectedScores.clear();current=1;loadList().catch(error);},delay);
+  }
+  $('person-search').oninput=()=>filterList(250);
+  $('level-filter').onchange=()=>filterList(0);
   root.addEventListener('change',e=>{if(e.target.id==='person-select')loadProfile(e.target.value).catch(error);if(e.target.id==='report-format')reportFormat=e.target.value;});
   root.addEventListener('click',async e=>{
     const b=e.target.closest('button');if(!b||b.disabled)return;

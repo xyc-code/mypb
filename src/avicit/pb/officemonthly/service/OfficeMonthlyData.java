@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
+import java.time.YearMonth;
 import java.util.*;
 
 @Service
@@ -13,6 +14,9 @@ public class OfficeMonthlyData {
     @Autowired private JdbcTemplate jdbc;
 
     static final List<String> TYPES = Arrays.asList("基本组织", "基本队伍", "基本制度", "管理成果及取得荣誉", "信息化开发");
+    private static final String OFFICE_FILTER =
+            "d.NODE_NAME='党建工作部' and d.ROLE_CODE='DEPT_MINISTER' and d.ENABLED='Y' " +
+            "and o.ROLE_CODE='OFFICE_DIRECTOR' and o.ENABLED='Y'";
 
     static String text(Object value) {
         return value == null ? "" : value.toString().trim();
@@ -34,8 +38,7 @@ public class OfficeMonthlyData {
                 "select o.ID,o.NODE_NAME,o.ORG_IDENTITY,d.USER_ID LEADERS,o.USER_ID DIRECTORS,s.USER_ID STAFF " +
                 "from DYN_DW_PLAN3_PERSON_TREE d join DYN_DW_PLAN3_PERSON_TREE o on o.PARENT_ID=d.ID " +
                 "left join DYN_DW_PLAN3_PERSON_TREE s on s.PARENT_ID=o.ID and s.ROLE_CODE='STAFF' and s.ENABLED='Y' " +
-                "where d.NODE_NAME='党建工作部' and d.ROLE_CODE='DEPT_MINISTER' and d.ENABLED='Y' " +
-                "and o.ROLE_CODE='OFFICE_DIRECTOR' and o.ENABLED='Y' order by o.SORT_NO,o.ID,s.SORT_NO,s.ID");
+                "where " + OFFICE_FILTER + " order by o.SORT_NO,o.ID,s.SORT_NO,s.ID");
         Map<String,String> names = new HashMap<>();
         for (Map<String,Object> n : nodes) {
             for (String key : Arrays.asList("LEADERS","DIRECTORS","STAFF")) {
@@ -132,6 +135,35 @@ public class OfficeMonthlyData {
         });
         List<Map<String,Object>> rows = new ArrayList<>(result.values());
         rows.sort(Comparator.comparingInt(p -> TYPES.indexOf(p.get("type"))));
+        appendCompletedTasks(rows,officeId,month,cutoff);
         return rows;
+    }
+
+    // 3.0 会逐级回写完成。只取实际承办行，按完成月只读并入，生成报送版时仍以原截止点为界。
+    private void appendCompletedTasks(List<Map<String,Object>> rows, String officeId, String month, Timestamp cutoff) {
+        YearMonth ym = YearMonth.parse(month);
+        Timestamp start = Timestamp.valueOf(ym.atDay(1).atStartOfDay());
+        Timestamp end = Timestamp.valueOf(ym.plusMonths(1).atDay(1).atStartOfDay());
+        if (cutoff != null && cutoff.before(end)) end = cutoff;
+        // 人员节点换绑后仍归原承办人，人员树只用于定位科室。
+        jdbc.query("select t.ID,t.TITLE,t.CONTENT,t.RECEIVER_ID,t.RECEIVER_NAME,t.COMPLETE_DETAIL " +
+                "from DYN_DW_PLAN3_TASK t join DYN_DW_PLAN3_PERSON_TREE n on n.ID=t.PERSON_NODE_ID " +
+                "join DYN_DW_PLAN3_PERSON_TREE o on ((t.TASK_LEVEL='STAFF' and n.ROLE_CODE='STAFF' and n.PARENT_ID=o.ID) " +
+                "or (t.TASK_LEVEL='OFFICE' and n.ID=o.ID)) " +
+                "join DYN_DW_PLAN3_PERSON_TREE d on d.ID=o.PARENT_ID where o.ID=? and " + OFFICE_FILTER +
+                " and t.STATUS='COMPLETED' and t.COMPLETE_TIME>=? and t.COMPLETE_TIME<? " +
+                "and not exists (select 1 from DYN_DW_PLAN3_TASK c where c.PARENT_ID=t.ID) " +
+                "order by t.COMPLETE_TIME desc,t.ID", new Object[]{officeId,start,end}, (RowCallbackHandler) rs -> {
+            String user = text(rs.getString("RECEIVER_ID"));
+            String name = text(rs.getString("RECEIVER_NAME"));
+            String title = text(rs.getString("TITLE")), content = text(rs.getString("CONTENT"));
+            String feedback = text(rs.getString("COMPLETE_DETAIL"));
+            if (content.isEmpty() || content.equals(title)) content = title;
+            else content = title + "\n" + content;
+            rows.add(row("id","DW3_" + rs.getString("ID"), "officeId",officeId, "month",month,
+                    "authorId",user, "authorName",name, "status","ACTIVE", "type","党委计划3.0", "content",content,
+                    "members",Collections.singletonList(row("id",user, "name",name,
+                            "feedback",feedback.isEmpty() ? "已完成" : feedback))));
+        });
     }
 }
